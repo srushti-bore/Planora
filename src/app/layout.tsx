@@ -1,14 +1,13 @@
 import type { Metadata } from 'next';
 import { SmoothScrollProvider } from '@/components/ui/SmoothScrollProvider';
 import { ThemeProvider } from '@/components/ui/ThemeProvider';
+import { THEME_INIT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Planora',
   description: 'Planora AI To-Do & Personal Assistant',
 };
-
-const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem('planora-theme')||'system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}})();`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

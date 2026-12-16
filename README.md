@@ -19,6 +19,7 @@ Track progress in [`docs/PHASES.md`](docs/PHASES.md). Use the current approved p
 | [`docs/SRS.md`](docs/SRS.md) | Requirements (what to build) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, folder structure, data model, flows |
 | [`docs/PHASES.md`](docs/PHASES.md) | Build order with checklists |
+| [`docs/WP_1B_IMPLEMENTATION_PLAN.md`](docs/WP_1B_IMPLEMENTATION_PLAN.md) | Approved Phase 1B work-package plan (`FR-EXT-001`–`007`) |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Threats and controls |
 | [`docs/API.md`](docs/API.md) | REST endpoint reference |
 | [`docs/PROCESS.md`](docs/PROCESS.md) | Development, testing, and release workflow |
@@ -79,12 +80,12 @@ Fill this in at the end of Phase 0 with the installed versions.
 
 | Tool | Version |
 |---|---|
-| Node.js | |
-| Next.js | |
-| TypeScript | |
-| AI SDK (`ai`) | |
-| Drizzle ORM | |
-| PostgreSQL | |
+| Node.js | `v24.19.0` |
+| Next.js | `16.5.2` |
+| TypeScript | `5.9.3` |
+| AI SDK (`ai`) | Pending Phase 2 |
+| Drizzle ORM | `0.45.4` |
+| PostgreSQL | `18.4` |
 
 ## Troubleshooting
 

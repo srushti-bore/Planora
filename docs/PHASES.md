@@ -60,9 +60,18 @@ Overview:
 
 ---
 
-## Phase 1B: Optional extensions (only if wanted)
+## Phase 1B: Optional extensions (Approved Lean V1 Scope)
 
-Pick items from SRS section 4.9 (FR-EXT). Each chosen item needs: schema migration, service + API, UI, tests, and an update to the SRS table. Skip this phase entirely if you want to reach the agent sooner.
+**Goal:** implement all seven approved `FR-EXT` extensions (`D-040`, `D-045`–`D-051`) following [WP_1B_IMPLEMENTATION_PLAN.md](WP_1B_IMPLEMENTATION_PLAN.md).
+
+- [x] `WP-1B-01`: Governance alignment & Dark Mode closure (`D-040`, `FR-EXT-007` dark mode) *(verified in Chrome across System/Light/Dark, reload persistence, and all 4 periods; unit/integration/build pass; `TD-TEST-002` tracks automated coverage instrumentation)*
+- [ ] `WP-1B-02`: Soft-delete foundation, Trash & Undo (`D-049`, `FR-EXT-005`)
+- [ ] `WP-1B-03`: Projects & Tags organization (`D-045`, `FR-EXT-001`)
+- [ ] `WP-1B-04`: Subtasks & flat checklists (`D-046`, `FR-EXT-002`)
+- [ ] `WP-1B-05`: Today & Upcoming views (`D-047`, `FR-EXT-003`)
+- [ ] `WP-1B-06`: Bulk select, complete & safe Move-to-Trash (`D-048`, `FR-EXT-004`)
+- [ ] `WP-1B-07`: Recurring tasks engine (`D-050`, `FR-EXT-006`)
+- [ ] `WP-1B-08`: Calendar view (`D-051`, `FR-EXT-007` visualization; Kanban excluded)
 
 ---
 

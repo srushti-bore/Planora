@@ -371,15 +371,15 @@ Unsupported browser speech functionality MUST be clearly explained to the user.
 
 The original SRS defines these optional extensions:
 
-| ID | Extension |
-|---|---|
-| FR-EXT-001 | Projects, categories and tags |
-| FR-EXT-002 | Subtasks and checklists |
-| FR-EXT-003 | Today and Upcoming views |
-| FR-EXT-004 | Bulk select, complete and delete |
-| FR-EXT-005 | Trash and undo |
-| FR-EXT-006 | Recurring tasks |
-| FR-EXT-007 | Kanban or calendar view and dark mode |
+| ID | Extension | Phase 1B Approved Scope (`D-040`, `D-045`–`D-051`) |
+|---|---|---|
+| FR-EXT-001 | Projects, categories and tags | Approved: Projects (1:N) + Tags (M:N); no separate Categories (`D-045`) |
+| FR-EXT-002 | Subtasks and checklists | Approved: Flat checklist (1 level); auto-complete parent when all subtasks complete (`D-046`) |
+| FR-EXT-003 | Today and Upcoming views | Approved: Home shows Today's due tasks + separate Undated section; Upcoming view (`D-047`) |
+| FR-EXT-004 | Bulk select, complete and delete | Approved: Bulk Complete + Bulk Move-to-Trash only; permanent bulk delete deferred to Phase 6 (`D-048`) |
+| FR-EXT-005 | Trash and undo | Approved: Soft delete with 30-day retention (`D-049`) |
+| FR-EXT-006 | Recurring tasks | Approved: Generate next occurrence on task completion (`D-050`) |
+| FR-EXT-007 | Kanban or calendar view and dark mode | Approved: Calendar view (no Kanban, `D-051`); Dark mode (`D-040`) verified as delivered in Phase 1 |
 
 Only approved extensions may be implemented.
 
@@ -487,8 +487,7 @@ Selected requirements:
 - Light theme.
 - Dark theme.
 - Automatic system-theme following.
-
-A manual theme override remains a separate pending preference decision.
+- Manual theme override (`System` / `Light` / `Dark`), confirmed via `D-040` and implemented in Phase 1.
 
 ## 6.4 Dashboard
 
@@ -1000,11 +999,46 @@ The following register distinguishes confirmed decisions from recommendations an
 | D-037 | Best available language/accent voice matching | Confirmed as a preference, subject to browser support |
 | D-038 | Conversation retention until manual deletion | Confirmed |
 | D-039 | Selective long-term memory | Recommended, not finalized |
-| D-040 | Manual theme override | Pending |
+| D-040 | Manual theme override (`System` / `Light` / `Dark`; `FR-EXT-007`) | Confirmed |
 | D-041 | Exact Gemini model identifiers | Pending Phase 2 technical validation |
 | D-042 | History summarization | Optional, not required for initial release |
 | D-043 | Final long-term memory creation and retention policy | Pending |
 | D-044 | Exact AI usage cost estimation and provider billing validation | Pending technical validation |
+| D-045 | Phase 1B organization (`FR-EXT-001`): Projects + Tags; no separate Categories | Confirmed |
+| D-046 | Phase 1B subtasks (`FR-EXT-002`): Flat checklist (1 nesting level); auto-complete parent when all subtasks complete | Confirmed |
+| D-047 | Phase 1B Home view (`FR-EXT-003`): Show today's due tasks; keep undated tasks in a separate section | Confirmed |
+| D-048 | Phase 1B bulk deletion (`FR-EXT-004`): Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6 | Confirmed |
+| D-049 | Phase 1B trash retention (`FR-EXT-005`): 30-day soft-delete retention policy | Confirmed |
+| D-050 | Phase 1B recurrence (`FR-EXT-006`): Generate next occurrence when current task is completed | Confirmed |
+| D-051 | Phase 1B view (`FR-EXT-007`): Calendar view selected; Kanban excluded | Confirmed |
+
+### Phase 1B Decision Records (Product Owner Approved — 2026-12-16)
+
+| ID | Requirement | Decision | Rationale | Approval |
+|---|---|---|---|---|
+| `D-040` | `FR-EXT-007` (Dark mode) | Confirm manual theme override (`System` / `Light` / `Dark`) | Verified existing Phase 1 implementation in `src/app/layout.tsx`, `src/components/ui/ThemeProvider.tsx`, `src/components/tasks/SettingsView.tsx`, and `src/app/globals.css` (all 4 sky periods + reduced-motion). Reuse without rebuilding. | Product Owner Approved |
+| `D-045` | `FR-EXT-001` | Projects (1:N) + Tags (M:N); no separate Categories table | Covers structured grouping and cross-cutting labels cleanly without redundant dropdowns or mobile clutter at `360px`. | Product Owner Approved |
+| `D-046` | `FR-EXT-002` | Flat checklist (`depth = 1`); automatically complete parent when all subtasks are complete | Prevents recursive query/stats complexity while automatically reflecting completed checklist work on the parent task. | Product Owner Approved |
+| `D-047` | `FR-EXT-003` | Home view shows today's due tasks and keeps undated tasks in a separate section | Resolves `TD-UI-001` so "Today's Tasks" reflects `APP_TIMEZONE` today boundaries while keeping quick-added undated tasks immediately accessible. | Product Owner Approved |
+| `D-048` | `FR-EXT-004`, `FR-SAFE-001` | Bulk Move-to-Trash only in Phase 1B; permanent bulk deletion deferred to Phase 6 | Enforces `FR-SAFE-001` without bypassing Phase 6 `pending_actions` confirmation infrastructure; all Phase 1B bulk deletes remain reversible via Trash. | Product Owner Approved |
+| `D-049` | `FR-EXT-005` | 30-day Trash retention | Balances accidental-deletion recovery with bounded database storage without needing external background cron in v1. | Product Owner Approved |
+| `D-050` | `FR-EXT-006` | Generate next occurrence when current task is completed (next-on-complete) | Avoids background scheduler dependencies and future-row table bloat while preventing duplicates via atomic completion + DB unique constraints. | Product Owner Approved |
+| `D-051` | `FR-EXT-007` | Calendar view selected; do not implement Kanban | Aligns directly with Planora's due-date/timezone architecture (`FR-EXT-003`, `FR-EXT-006`) without requiring `board_status` workflow columns. | Product Owner Approved |
+
+### Phase 1B Provisional V1 Implementation Defaults (Lean V1 — 2026-12-16)
+
+*(Recorded to unblock V1 implementation without inventing product behavior; distinct from Confirmed core decisions above. Advanced refinements remain deferred to future iterations.)*
+
+| Default ID | `FR-EXT` | Provisional V1 Default | Status |
+|---|---|---|---|
+| `PO-1B-EDGE-01` | `FR-EXT-006` | Missed recurring occurrence advances next due date from `max(dueDate, now)`. | Provisional V1 Default (Preserved) |
+| `PO-1B-EDGE-02` | `FR-EXT-006`, `FR-EXT-005` | Moving a recurring task to Trash prompts `"This occurrence"` (default, pauses series until restored/skipped) vs. `"Stop series"`. | Provisional V1 Default (Preserved) |
+| `PO-1B-EDGE-03` | `FR-EXT-006` | Editing a recurring task prompts `"This occurrence"` vs. `"Future series"`. | Provisional V1 Default (Preserved) |
+| `PO-1B-EDGE-04` | `FR-EXT-006`, `FR-EXT-002` | Clone recurring task subtasks into the next spawned occurrence, initially unchecked. | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-05` | `FR-EXT-002`, `D-046` | Allow parent completion independently of incomplete subtasks; reopening a completed subtask does NOT automatically reopen the parent. | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-06` | `FR-EXT-007`, `FR-EXT-003` | Calendar supports Month and Week views with a simple mobile Agenda view (no drag-and-drop); show Overdue tasks in a separate section on Today. | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-07` | `FR-EXT-001`–`004` | Initial V1 limits: `100` tasks per bulk operation, `20` tags per task, `50` subtasks per task, `14`-day Upcoming horizon. | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-08` | `NFR-MAINT-002` | Avoid adding `@vitest/coverage-v8`; verify `>= 80%` service coverage using Node `v24.19.0` built-in `NODE_V8_COVERAGE` with Vitest and service unit-test branch inspection. | Provisional V1 Default (PO Approved 2026-12-16) |
 
 ---
 

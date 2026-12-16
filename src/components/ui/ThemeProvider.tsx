@@ -9,8 +9,16 @@ import {
   type ReactNode,
 } from 'react';
 
-export type ThemePreference = 'system' | 'light' | 'dark';
-export type ResolvedTheme = 'light' | 'dark';
+import {
+  DEFAULT_THEME_PREFERENCE,
+  parseThemePreference,
+  resolveTheme,
+  THEME_STORAGE_KEY,
+  type ResolvedTheme,
+  type ThemePreference,
+} from '@/lib/theme';
+
+export type { ResolvedTheme, ThemePreference };
 
 interface ThemeContextValue {
   preference: ThemePreference;
@@ -18,28 +26,24 @@ interface ThemeContextValue {
   setPreference: (pref: ThemePreference) => void;
 }
 
-const STORAGE_KEY = 'planora-theme';
 const PREF_EVENT = 'planora-theme-change';
 
 const ThemeContext = createContext<ThemeContextValue>({
-  preference: 'system',
+  preference: DEFAULT_THEME_PREFERENCE,
   resolvedTheme: 'light',
   setPreference: () => {},
 });
 
 function readStoredPreference(): ThemePreference {
   if (typeof window === 'undefined') {
-    return 'system';
+    return DEFAULT_THEME_PREFERENCE;
   }
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark' || stored === 'system') {
-      return stored;
-    }
+    return parseThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
     // Ignore storage access restrictions
   }
-  return 'system';
+  return DEFAULT_THEME_PREFERENCE;
 }
 
 function subscribePreference(callback: () => void): () => void {
@@ -74,7 +78,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => 'light',
   );
 
-  const resolvedTheme: ResolvedTheme = preference === 'system' ? systemTheme : preference;
+  const resolvedTheme: ResolvedTheme = resolveTheme(preference, systemTheme);
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
@@ -82,7 +86,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setPreference = useCallback((next: ThemePreference) => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, next);
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
       window.dispatchEvent(new Event(PREF_EVENT));
     } catch {
       // Ignore storage quota or private-mode restrictions

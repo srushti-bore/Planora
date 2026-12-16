@@ -3,8 +3,8 @@
 Persistent engineering log of implemented work, verified state, design decisions, and operational context for future sessions in `D:\Planora`.
 
 **Last Updated:** 2026-12-16  
-**Active Phase Completed:** Phase 0 (Foundation) and Phase 1 (Classic CRUD + Atmospheric UI/UX)  
-**Next Eligible Phase:** Phase 2 (Model integration) — or optional Phase 1B extensions — pending Product Owner plan approval.
+**Active Phase Completed:** Phase 0 (Foundation), Phase 1 (Classic CRUD + Atmospheric UI/UX), and Phase 1B `WP-1B-01` (Governance Alignment & Dark Mode Closure)  
+**Next Eligible Work Package:** Phase 1B `WP-1B-02` (Soft-Delete Foundation, Trash & Undo) — awaiting explicit Product Owner authorization.
 
 ---
 
@@ -61,8 +61,11 @@ Persistent engineering log of implemented work, verified state, design decisions
 
 ## 3. Verified Baseline Snapshot (Last Run)
 
+- `npx.cmd prettier --check`: PASS
 - `npm.cmd run lint`: PASS (0 errors)
 - `npm.cmd run typecheck`: PASS (0 errors)
-- `npm.cmd run test`: PASS (4 files, 21/21 unit tests)
+- `npm.cmd run test`: PASS (5 files, 24/24 unit tests including `tests/unit/theme.test.ts`)
 - `npm.cmd run test:integration`: PASS (3 files, 5/5 integration tests against `planora_test`)
 - `npm.cmd run build`: PASS (`next build` Turbopack)
+- **Live Chrome DevTools Audit (`WP-1B-01`, `AC-1B-022`):** Verified in isolated Chrome contexts (`http://localhost:3000`): `System` default follows `prefers-color-scheme` dark/light emulation, `Dark` & `Light` manual overrides work and persist across reloads (`9/9` consecutive immediate-reload tests passed across follow-up verification, confirming the single `c376da3a` first-reload revert was a transient browser-context/MCP artifact with no app code defect), all 4 periods (`morning`, `afternoon`, `evening`, `night`) render readable contrast with Night midnight-blue sky preserved in Light theme, zero console/hydration errors, zero failed network requests, zero horizontal overflow at `1280x800` and `360x800`.
+- **Service Coverage Tooling (`TD-TEST-002`):** Investigated `NODE_V8_COVERAGE` with Vitest (`--pool=threads` & `--pool=forks`); Vite-transformed `.ts` modules evaluate as `evalmachine.<anonymous>`, so automated `>= 80%` line-coverage `%` remains unmeasured until `@vitest/coverage-v8` or source-mapped coverage is configured.
