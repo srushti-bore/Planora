@@ -1,7 +1,9 @@
-import type { TaskRow } from '@/db/schema';
 import { getTrashCutoffDate, getTrashDaysRemaining, getTrashExpiresAt, nowUtc } from '@/lib/dates';
-import { NotFoundError } from '@/lib/errors';
-import { taskRepository } from '@/repositories/task.repository';
+import { NotFoundError, ValidationError } from '@/lib/errors';
+import { taskRepository, type EnrichedTaskRow } from '@/repositories/task.repository';
+import { toProjectSummaryDto } from '@/services/project.service';
+import { toTagSummaryDto } from '@/services/tag.service';
+import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
 import type {
   CreateTaskInput,
   ListTasksQuery,
@@ -11,24 +13,27 @@ import type {
   UpdateTaskInput,
 } from '@/validation/task.schema';
 
-export function toTaskDto(row: TaskRow): TaskDto {
+export function toTaskDto({ task, project, tags }: EnrichedTaskRow): TaskDto {
   return {
-    id: row.id,
-    userId: row.userId,
-    title: row.title,
-    description: row.description ?? null,
-    completed: row.completed,
-    dueDate: row.dueDate ? row.dueDate.toISOString() : null,
-    priority: row.priority,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
+    id: task.id,
+    userId: task.userId,
+    title: task.title,
+    description: task.description ?? null,
+    completed: task.completed,
+    dueDate: task.dueDate ? task.dueDate.toISOString() : null,
+    priority: task.priority,
+    projectId: task.projectId ?? null,
+    project: project ? toProjectSummaryDto(project) : null,
+    tags: tags.map(toTagSummaryDto),
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.updatedAt.toISOString(),
   };
 }
 
-export function toTrashedTaskDto(row: TaskRow, now: Date = nowUtc()): TrashedTaskDto {
-  const deletedAt = row.deletedAt ?? now;
+export function toTrashedTaskDto(enriched: EnrichedTaskRow, now: Date = nowUtc()): TrashedTaskDto {
+  const deletedAt = enriched.task.deletedAt ?? now;
   return {
-    ...toTaskDto(row),
+    ...toTaskDto(enriched),
     deletedAt: deletedAt.toISOString(),
     expiresAt: getTrashExpiresAt(deletedAt).toISOString(),
     daysRemaining: getTrashDaysRemaining(deletedAt, now),
@@ -37,8 +42,19 @@ export function toTrashedTaskDto(row: TaskRow, now: Date = nowUtc()): TrashedTas
 
 export const taskService = {
   async create(userId: string, input: CreateTaskInput): Promise<TaskDto> {
-    const row = await taskRepository.create(userId, input);
-    return toTaskDto(row);
+    if (input.tagIds && input.tagIds.length > MAX_TAGS_PER_TASK) {
+      throw new ValidationError(`A task can have at most ${MAX_TAGS_PER_TASK} tags`);
+    }
+
+    const result = await taskRepository.create(userId, input);
+    if (result.status === 'project_not_found') {
+      throw new NotFoundError('Project not found');
+    }
+    if (result.status === 'tag_not_found') {
+      throw new NotFoundError('One or more tags were not found');
+    }
+
+    return toTaskDto(result.data);
   },
 
   async list(userId: string, query: ListTasksQuery): Promise<TaskDto[]> {
@@ -55,11 +71,57 @@ export const taskService = {
   },
 
   async update(userId: string, id: string, input: UpdateTaskInput): Promise<TaskDto> {
-    const updated = await taskRepository.update(userId, id, input);
-    if (!updated) {
+    if (input.tagIds && input.tagIds.length > MAX_TAGS_PER_TASK) {
+      throw new ValidationError(`A task can have at most ${MAX_TAGS_PER_TASK} tags`);
+    }
+
+    const result = await taskRepository.update(userId, id, input);
+    if (result.status === 'not_found') {
       throw new NotFoundError('Task not found');
     }
-    return toTaskDto(updated);
+    if (result.status === 'project_not_found') {
+      throw new NotFoundError('Project not found');
+    }
+    if (result.status === 'tag_not_found') {
+      throw new NotFoundError('One or more tags were not found');
+    }
+
+    return toTaskDto(result.data);
+  },
+
+  async addTags(userId: string, id: string, tagIds: string[]): Promise<TaskDto> {
+    const uniqueIds = Array.from(new Set(tagIds));
+    if (uniqueIds.length === 0) {
+      throw new ValidationError('At least one tag ID is required');
+    }
+    if (uniqueIds.length > MAX_TAGS_PER_TASK) {
+      throw new ValidationError(`A task can have at most ${MAX_TAGS_PER_TASK} tags`);
+    }
+
+    const result = await taskRepository.addTags(userId, id, uniqueIds);
+    if (result.status === 'task_not_found') {
+      throw new NotFoundError('Task not found');
+    }
+    if (result.status === 'tag_not_found') {
+      throw new NotFoundError('One or more tags were not found');
+    }
+    if (result.status === 'tag_limit_exceeded') {
+      throw new ValidationError(`A task can have at most ${MAX_TAGS_PER_TASK} tags`);
+    }
+
+    return toTaskDto(result.data);
+  },
+
+  async removeTag(userId: string, id: string, tagId: string): Promise<TaskDto> {
+    const result = await taskRepository.removeTag(userId, id, tagId);
+    if (result.status === 'task_not_found') {
+      throw new NotFoundError('Task not found');
+    }
+    if (result.status === 'tag_not_found') {
+      throw new NotFoundError('Tag not found');
+    }
+
+    return toTaskDto(result.data);
   },
 
   async delete(userId: string, id: string, now: Date = nowUtc()): Promise<void> {
@@ -74,7 +136,7 @@ export const taskService = {
     if (!existing) {
       throw new NotFoundError('Task not found');
     }
-    if (existing.completed) {
+    if (existing.task.completed) {
       return toTaskDto(existing);
     }
     const updated = await taskRepository.complete(userId, id);

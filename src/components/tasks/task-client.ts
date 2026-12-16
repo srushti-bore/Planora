@@ -1,4 +1,11 @@
 import type {
+  CreateProjectFormInput,
+  DeleteProjectQuery,
+  ProjectDto,
+  UpdateProjectInput,
+} from '@/validation/project.schema';
+import type { CreateTagFormInput, TagDto, UpdateTagInput } from '@/validation/tag.schema';
+import type {
   CreateTaskFormInput,
   ListTasksQuery,
   TaskDto,
@@ -7,6 +14,8 @@ import type {
 } from '@/validation/task.schema';
 
 export const TRASH_URL = '/api/trash';
+export const PROJECTS_ALL_URL = '/api/projects?status=all';
+export const TAGS_URL = '/api/tags';
 
 export class TaskClientError extends Error {
   readonly code: string;
@@ -57,6 +66,12 @@ export function buildTasksUrl(query?: Partial<ListTasksQuery>): string {
   }
   if (query?.priority) {
     params.set('priority', query.priority);
+  }
+  if (query?.projectId) {
+    params.set('projectId', query.projectId);
+  }
+  if (query?.tagId) {
+    params.set('tagId', query.tagId);
   }
   if (query?.dueBefore) {
     params.set('dueBefore', query.dueBefore);
@@ -157,6 +172,132 @@ export async function restoreTaskRequest(id: string): Promise<TaskDto> {
 
 export async function permanentDeleteTaskRequest(id: string): Promise<void> {
   const response = await fetch(`/api/trash/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+}
+
+export async function addTaskTagsRequest(id: string, tagIds: string[]): Promise<TaskDto> {
+  const response = await fetch(`/api/tasks/${id}/tags`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tagIds }),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { task: TaskDto };
+  return data.task;
+}
+
+export async function removeTaskTagRequest(id: string, tagId: string): Promise<TaskDto> {
+  const response = await fetch(`/api/tasks/${id}/tags/${tagId}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { task: TaskDto };
+  return data.task;
+}
+
+export async function fetchProjects(url: string = PROJECTS_ALL_URL): Promise<ProjectDto[]> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { projects: ProjectDto[] };
+  return data.projects;
+}
+
+export async function createProjectRequest(input: CreateProjectFormInput): Promise<ProjectDto> {
+  const response = await fetch('/api/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { project: ProjectDto };
+  return data.project;
+}
+
+export async function updateProjectRequest(
+  id: string,
+  input: UpdateProjectInput,
+): Promise<ProjectDto> {
+  const response = await fetch(`/api/projects/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { project: ProjectDto };
+  return data.project;
+}
+
+export async function deleteProjectRequest(
+  id: string,
+  query?: Partial<DeleteProjectQuery>,
+): Promise<void> {
+  const params = new URLSearchParams();
+  if (query?.mode) {
+    params.set('mode', query.mode);
+  }
+  if (query?.targetProjectId) {
+    params.set('targetProjectId', query.targetProjectId);
+  }
+  const qs = params.toString();
+  const response = await fetch(qs ? `/api/projects/${id}?${qs}` : `/api/projects/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+}
+
+export async function fetchTags(url: string = TAGS_URL): Promise<TagDto[]> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { tags: TagDto[] };
+  return data.tags;
+}
+
+export async function createTagRequest(input: CreateTagFormInput): Promise<TagDto> {
+  const response = await fetch('/api/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { tag: TagDto };
+  return data.tag;
+}
+
+export async function updateTagRequest(id: string, input: UpdateTagInput): Promise<TagDto> {
+  const response = await fetch(`/api/tags/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { tag: TagDto };
+  return data.tag;
+}
+
+export async function deleteTagRequest(id: string): Promise<void> {
+  const response = await fetch(`/api/tags/${id}`, {
     method: 'DELETE',
   });
   if (!response.ok) {

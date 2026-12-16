@@ -2,6 +2,7 @@
 
 import { formatTaskDueDateTime, isTaskOverdue } from '@/lib/dates';
 import type { TaskDto, TaskPriority } from '@/validation/task.schema';
+import { getOrganizationColorStyle } from './organization-colors';
 
 interface TaskItemProps {
   task: TaskDto;
@@ -10,6 +11,8 @@ interface TaskItemProps {
   onToggleComplete: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
+  onSelectProject?: (projectId: string) => void;
+  onSelectTag?: (tagId: string) => void;
 }
 
 const PRIORITY_STYLES: Record<TaskPriority, { label: string; bg: string; fg: string }> = {
@@ -37,10 +40,13 @@ export function TaskItem({
   onToggleComplete,
   onEdit,
   onDelete,
+  onSelectProject,
+  onSelectTag,
 }: TaskItemProps) {
   const overdue = isTaskOverdue(task.dueDate, task.completed);
   const priorityStyle = PRIORITY_STYLES[task.priority];
   const dueLabel = task.dueDate ? formatTaskDueDateTime(task.dueDate, timeZone) : '—';
+  const projectStyle = task.project ? getOrganizationColorStyle(task.project.colorKey) : null;
 
   return (
     <li
@@ -104,6 +110,67 @@ export function TaskItem({
             <p className="mt-0.5 line-clamp-2 break-words text-xs text-[var(--muted-color)]">
               {task.description}
             </p>
+          ) : null}
+          {task.project || task.tags.length > 0 ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {task.project && projectStyle ? (
+                onSelectProject ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectProject(task.project!.id)}
+                    className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-color)] hover:opacity-85"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: projectStyle.dot }}
+                    />
+                    <span className="truncate">{task.project.name}</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-color)]">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: projectStyle.dot }}
+                    />
+                    <span className="truncate">{task.project.name}</span>
+                  </span>
+                )
+              ) : null}
+              {task.tags.map((tag) => {
+                const tagStyle = getOrganizationColorStyle(tag.colorKey);
+                return onSelectTag ? (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => onSelectTag(tag.id)}
+                    className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-[var(--radius-pill)] px-2 py-0.5 text-[11px] font-medium hover:opacity-85"
+                    style={{ backgroundColor: tagStyle.bg, color: tagStyle.fg }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: tagStyle.dot }}
+                    />
+                    <span className="truncate">{tag.name}</span>
+                  </button>
+                ) : (
+                  <span
+                    key={tag.id}
+                    className="inline-flex max-w-full items-center gap-1 rounded-[var(--radius-pill)] px-2 py-0.5 text-[11px] font-medium"
+                    style={{ backgroundColor: tagStyle.bg, color: tagStyle.fg }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: tagStyle.dot }}
+                    />
+                    <span className="truncate">{tag.name}</span>
+                  </span>
+                );
+              })}
+            </div>
           ) : null}
         </div>
       </div>

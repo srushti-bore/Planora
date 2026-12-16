@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/Button';
 import { formatTaskDueDateTime } from '@/lib/dates';
 import type { TaskPriority, TrashedTaskDto } from '@/validation/task.schema';
+import { getOrganizationColorStyle } from './organization-colors';
 
 interface TrashViewProps {
   tasks: TrashedTaskDto[];
@@ -135,6 +136,39 @@ export function TrashView({
                     <p className="mt-1 line-clamp-2 break-words text-xs text-[var(--muted-color)]">
                       {task.description}
                     </p>
+                  ) : null}
+                  {task.project || task.tags.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {task.project ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-color)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 rounded-full"
+                            style={{
+                              backgroundColor: getOrganizationColorStyle(task.project.colorKey).dot,
+                            }}
+                          />
+                          {task.project.name}
+                        </span>
+                      ) : null}
+                      {task.tags.map((tag) => {
+                        const tagStyle = getOrganizationColorStyle(tag.colorKey);
+                        return (
+                          <span
+                            key={tag.id}
+                            className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] px-2 py-0.5 text-[11px] font-medium"
+                            style={{ backgroundColor: tagStyle.bg, color: tagStyle.fg }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: tagStyle.dot }}
+                            />
+                            {tag.name}
+                          </span>
+                        );
+                      })}
+                    </div>
                   ) : null}
                   <p className="mt-1 text-xs text-[var(--muted-color)]">
                     Moved to Trash: {deletedLabel}

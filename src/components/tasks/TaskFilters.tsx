@@ -2,6 +2,8 @@
 
 import type { RefObject } from 'react';
 import { Button } from '@/components/ui/Button';
+import type { ProjectDto } from '@/validation/project.schema';
+import type { TagDto } from '@/validation/tag.schema';
 import type {
   TaskPriority,
   TaskSortBy,
@@ -12,6 +14,8 @@ import type {
 export interface TaskFilterState {
   status: TaskStatusFilter;
   priority: TaskPriority | '';
+  projectId: string;
+  tagId: string;
   search: string;
   dueAfterDate: string;
   dueBeforeDate: string;
@@ -21,6 +25,8 @@ export interface TaskFilterState {
 
 interface TaskFiltersProps {
   filters: TaskFilterState;
+  projects: ProjectDto[];
+  tags: TagDto[];
   searchInputRef?: RefObject<HTMLInputElement | null>;
   onChange: (next: TaskFilterState) => void;
   onReset: () => void;
@@ -29,6 +35,8 @@ interface TaskFiltersProps {
 export const DEFAULT_FILTERS: TaskFilterState = {
   status: 'all',
   priority: '',
+  projectId: '',
+  tagId: '',
   search: '',
   dueAfterDate: '',
   dueBeforeDate: '',
@@ -40,6 +48,8 @@ export function hasActiveFilters(filters: TaskFilterState): boolean {
   return (
     filters.status !== 'all' ||
     filters.priority !== '' ||
+    filters.projectId !== '' ||
+    filters.tagId !== '' ||
     filters.search.trim() !== '' ||
     filters.dueAfterDate !== '' ||
     filters.dueBeforeDate !== '' ||
@@ -48,7 +58,14 @@ export function hasActiveFilters(filters: TaskFilterState): boolean {
   );
 }
 
-export function TaskFilters({ filters, searchInputRef, onChange, onReset }: TaskFiltersProps) {
+export function TaskFilters({
+  filters,
+  projects,
+  tags,
+  searchInputRef,
+  onChange,
+  onReset,
+}: TaskFiltersProps) {
   const sortValue = `${filters.sortBy}:${filters.sortOrder}`;
 
   return (
@@ -96,7 +113,52 @@ export function TaskFilters({ filters, searchInputRef, onChange, onReset }: Task
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label
+            htmlFor="filter-project"
+            className="mb-1 block text-xs font-medium text-[var(--muted-color)]"
+          >
+            Project
+          </label>
+          <select
+            id="filter-project"
+            value={filters.projectId}
+            onChange={(e) => onChange({ ...filters, projectId: e.target.value })}
+            className="min-h-[42px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-color)]"
+          >
+            <option value="">All projects</option>
+            <option value="unassigned">Inbox (No project)</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.archived ? `${project.name} (Archived)` : project.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="filter-tag"
+            className="mb-1 block text-xs font-medium text-[var(--muted-color)]"
+          >
+            Tag
+          </label>
+          <select
+            id="filter-tag"
+            value={filters.tagId}
+            onChange={(e) => onChange({ ...filters, tagId: e.target.value })}
+            className="min-h-[42px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-color)]"
+          >
+            <option value="">All tags</option>
+            {tags.map((tag) => (
+              <option key={tag.id} value={tag.id}>
+                {tag.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div>
           <label
             htmlFor="filter-priority"

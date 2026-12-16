@@ -2,27 +2,59 @@
 
 import { useState, type FormEvent, type RefObject } from 'react';
 import { fromDateTimeLocalInput } from '@/lib/dates';
+import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
+import type { ProjectDto } from '@/validation/project.schema';
+import type { TagDto } from '@/validation/tag.schema';
 import {
   createTaskSchema,
   type CreateTaskFormInput,
   type TaskPriority,
 } from '@/validation/task.schema';
+import { getOrganizationColorStyle } from './organization-colors';
 import { TaskClientError } from './task-client';
 
 interface QuickAddCardProps {
   timeZone: string;
+  projects: ProjectDto[];
+  tags: TagDto[];
+  defaultProjectId?: string;
   inputRef?: RefObject<HTMLInputElement | null>;
   onQuickCreate: (input: CreateTaskFormInput) => Promise<void>;
 }
 
-export function QuickAddCard({ timeZone, inputRef, onQuickCreate }: QuickAddCardProps) {
+export function QuickAddCard({
+  timeZone,
+  projects,
+  tags,
+  defaultProjectId,
+  inputRef,
+  onQuickCreate,
+}: QuickAddCardProps) {
   const [title, setTitle] = useState('');
   const [showOptions, setShowOptions] = useState(false);
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [dueLocal, setDueLocal] = useState('');
   const [description, setDescription] = useState('');
+  const [projectId, setProjectId] = useState<string>(defaultProjectId ?? '');
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const activeProjects = projects.filter((project) => !project.archived);
+
+  const toggleTag = (tagId: string) => {
+    setError(null);
+    setSelectedTagIds((prev) => {
+      if (prev.includes(tagId)) {
+        return prev.filter((id) => id !== tagId);
+      }
+      if (prev.length >= MAX_TAGS_PER_TASK) {
+        setError(`A task can have at most ${MAX_TAGS_PER_TASK} tags.`);
+        return prev;
+      }
+      return [...prev, tagId];
+    });
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -39,6 +71,8 @@ export function QuickAddCard({ timeZone, inputRef, onQuickCreate }: QuickAddCard
       priority,
       dueDate: dueIso,
       description: description.trim() === '' ? null : description.trim(),
+      projectId: projectId ? projectId : null,
+      tagIds: selectedTagIds.length > 0 ? selectedTagIds : undefined,
     });
 
     if (!parsed.success) {
@@ -53,6 +87,8 @@ export function QuickAddCard({ timeZone, inputRef, onQuickCreate }: QuickAddCard
       setDescription('');
       setPriority('MEDIUM');
       setDueLocal('');
+      setProjectId(defaultProjectId ?? '');
+      setSelectedTagIds([]);
       setShowOptions(false);
     } catch (err) {
       setError(
@@ -183,6 +219,70 @@ export function QuickAddCard({ timeZone, inputRef, onQuickCreate }: QuickAddCard
                 className="min-h-[42px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-color)]"
               />
             </div>
+
+            <div>
+              <label
+                htmlFor="quick-add-project"
+                className="mb-1 block text-xs font-medium text-[var(--muted-color)]"
+              >
+                Project
+              </label>
+              <select
+                id="quick-add-project"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="min-h-[42px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--input-bg)] px-2.5 text-sm text-[var(--text-color)]"
+              >
+                <option value="">Inbox (No project)</option>
+                {activeProjects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {tags.length > 0 ? (
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-xs font-medium text-[var(--muted-color)]">Tags</span>
+                  <span className="text-[11px] text-[var(--muted-color)]">
+                    {selectedTagIds.length}/{MAX_TAGS_PER_TASK}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map((tag) => {
+                    const selected = selectedTagIds.includes(tag.id);
+                    const style = getOrganizationColorStyle(tag.colorKey);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleTag(tag.id)}
+                        className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-[var(--focus-ring)] ring-1 ring-[var(--focus-ring)]'
+                            : 'border-[var(--border-color)] opacity-80 hover:opacity-100'
+                        }`}
+                        style={
+                          selected
+                            ? { backgroundColor: style.bg, color: style.fg }
+                            : { backgroundColor: 'var(--input-bg)', color: 'var(--muted-color)' }
+                        }
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: style.dot }}
+                        />
+                        {tag.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

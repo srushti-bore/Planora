@@ -3,9 +3,11 @@ import {
   asc,
   desc,
   eq,
+  exists,
   gt,
   gte,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   lte,
@@ -14,10 +16,47 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { getDb, type PlanoraDatabase } from '@/db/client';
-import { tasks, type TaskRow } from '@/db/schema';
+import {
+  projects,
+  tags,
+  tasks,
+  taskTags,
+  type ProjectRow,
+  type TagRow,
+  type TaskRow,
+} from '@/db/schema';
+import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
 import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@/validation/task.schema';
 
 type DbExecutor = PlanoraDatabase | Parameters<Parameters<PlanoraDatabase['transaction']>[0]>[0];
+
+export interface EnrichedTaskRow {
+  task: TaskRow;
+  project: ProjectRow | null;
+  tags: TagRow[];
+}
+
+export type CreateTaskRepoResult =
+  | { status: 'created'; data: EnrichedTaskRow }
+  | { status: 'project_not_found' }
+  | { status: 'tag_not_found' };
+
+export type UpdateTaskRepoResult =
+  | { status: 'updated'; data: EnrichedTaskRow }
+  | { status: 'not_found' }
+  | { status: 'project_not_found' }
+  | { status: 'tag_not_found' };
+
+export type AddTaskTagsRepoResult =
+  | { status: 'updated'; data: EnrichedTaskRow }
+  | { status: 'task_not_found' }
+  | { status: 'tag_not_found' }
+  | { status: 'tag_limit_exceeded' };
+
+export type RemoveTaskTagRepoResult =
+  | { status: 'updated'; data: EnrichedTaskRow }
+  | { status: 'task_not_found' }
+  | { status: 'tag_not_found' };
 
 function activeTaskCondition(userId: string): SQL {
   const cond = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
@@ -53,6 +92,102 @@ function buildOrderBy(sortBy: ListTasksQuery['sortBy'], sortOrder: ListTasksQuer
   return [direction(tasks.createdAt)];
 }
 
+async function validateOwnedProject(
+  executor: DbExecutor,
+  userId: string,
+  projectId: string,
+): Promise<boolean> {
+  const [found] = await executor
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+    .limit(1);
+
+  return found !== undefined;
+}
+
+async function validateOwnedTags(
+  executor: DbExecutor,
+  userId: string,
+  tagIds: string[],
+): Promise<boolean> {
+  if (tagIds.length === 0) {
+    return true;
+  }
+  const uniqueIds = Array.from(new Set(tagIds));
+  const found = await executor
+    .select({ id: tags.id })
+    .from(tags)
+    .where(and(eq(tags.userId, userId), inArray(tags.id, uniqueIds)));
+
+  return found.length === uniqueIds.length;
+}
+
+async function hydrateTasksWithExecutor(
+  executor: DbExecutor,
+  userId: string,
+  taskRows: TaskRow[],
+): Promise<EnrichedTaskRow[]> {
+  if (taskRows.length === 0) {
+    return [];
+  }
+
+  const projectIds = Array.from(
+    new Set(taskRows.map((row) => row.projectId).filter((id): id is string => id !== null)),
+  );
+  const taskIds = taskRows.map((row) => row.id);
+
+  const projectMap = new Map<string, ProjectRow>();
+  if (projectIds.length > 0) {
+    const projectRows = await executor
+      .select()
+      .from(projects)
+      .where(and(eq(projects.userId, userId), inArray(projects.id, projectIds)));
+
+    for (const row of projectRows) {
+      projectMap.set(row.id, row);
+    }
+  }
+
+  const tagMap = new Map<string, TagRow[]>();
+  const joinedTagRows = await executor
+    .select({
+      taskId: taskTags.taskId,
+      tag: tags,
+    })
+    .from(taskTags)
+    .innerJoin(tags, eq(tags.id, taskTags.tagId))
+    .where(and(inArray(taskTags.taskId, taskIds), eq(tags.userId, userId)))
+    .orderBy(asc(tags.name));
+
+  for (const row of joinedTagRows) {
+    const existing = tagMap.get(row.taskId);
+    if (existing) {
+      existing.push(row.tag);
+    } else {
+      tagMap.set(row.taskId, [row.tag]);
+    }
+  }
+
+  return taskRows.map((task) => ({
+    task,
+    project: task.projectId ? (projectMap.get(task.projectId) ?? null) : null,
+    tags: tagMap.get(task.id) ?? [],
+  }));
+}
+
+async function hydrateSingleWithExecutor(
+  executor: DbExecutor,
+  userId: string,
+  row: TaskRow | undefined,
+): Promise<EnrichedTaskRow | null> {
+  if (!row) {
+    return null;
+  }
+  const [hydrated] = await hydrateTasksWithExecutor(executor, userId, [row]);
+  return hydrated ?? null;
+}
+
 async function purgeExpiredTrashWithExecutor(
   executor: DbExecutor,
   userId: string,
@@ -67,29 +202,59 @@ async function purgeExpiredTrashWithExecutor(
 }
 
 export const taskRepository = {
-  async create(userId: string, input: CreateTaskInput): Promise<TaskRow> {
+  async create(userId: string, input: CreateTaskInput): Promise<CreateTaskRepoResult> {
     const db = getDb();
     const normalizedDescription =
       input.description === undefined || input.description === '' ? null : input.description;
+    const uniqueTagIds = Array.from(new Set(input.tagIds ?? []));
 
-    const [created] = await db
-      .insert(tasks)
-      .values({
-        userId,
-        title: input.title,
-        description: normalizedDescription,
-        dueDate: input.dueDate ? new Date(input.dueDate) : null,
-        priority: input.priority,
-      })
-      .returning();
+    return db.transaction(async (tx) => {
+      if (input.projectId) {
+        const ownedProject = await validateOwnedProject(tx, userId, input.projectId);
+        if (!ownedProject) {
+          return { status: 'project_not_found' };
+        }
+      }
 
-    if (!created) {
-      throw new Error('Task insert did not return a row');
-    }
-    return created;
+      if (uniqueTagIds.length > 0) {
+        const ownedTags = await validateOwnedTags(tx, userId, uniqueTagIds);
+        if (!ownedTags) {
+          return { status: 'tag_not_found' };
+        }
+      }
+
+      const [created] = await tx
+        .insert(tasks)
+        .values({
+          userId,
+          title: input.title,
+          description: normalizedDescription,
+          dueDate: input.dueDate ? new Date(input.dueDate) : null,
+          priority: input.priority,
+          projectId: input.projectId ?? null,
+        })
+        .returning();
+
+      if (!created) {
+        throw new Error('Task insert did not return a row');
+      }
+
+      if (uniqueTagIds.length > 0) {
+        await tx
+          .insert(taskTags)
+          .values(uniqueTagIds.map((tagId) => ({ taskId: created.id, tagId })));
+      }
+
+      const data = await hydrateSingleWithExecutor(tx, userId, created);
+      if (!data) {
+        throw new Error('Failed to hydrate created task');
+      }
+
+      return { status: 'created', data };
+    });
   },
 
-  async list(userId: string, query: ListTasksQuery): Promise<TaskRow[]> {
+  async list(userId: string, query: ListTasksQuery): Promise<EnrichedTaskRow[]> {
     const db = getDb();
     const conditions: SQL[] = [activeTaskCondition(userId)];
 
@@ -101,6 +266,27 @@ export const taskRepository = {
 
     if (query.priority) {
       conditions.push(eq(tasks.priority, query.priority));
+    }
+
+    if (query.projectId === 'unassigned') {
+      conditions.push(isNull(tasks.projectId));
+    } else if (query.projectId) {
+      conditions.push(eq(tasks.projectId, query.projectId));
+    }
+
+    if (query.tagId) {
+      const taggedSubquery = db
+        .select({ match: sql`1` })
+        .from(taskTags)
+        .innerJoin(tags, eq(tags.id, taskTags.tagId))
+        .where(
+          and(
+            eq(taskTags.taskId, tasks.id),
+            eq(taskTags.tagId, query.tagId),
+            eq(tags.userId, userId),
+          ),
+        );
+      conditions.push(exists(taggedSubquery));
     }
 
     if (query.dueBefore) {
@@ -125,14 +311,11 @@ export const taskRepository = {
       .where(and(...conditions))
       .orderBy(...buildOrderBy(query.sortBy, query.sortOrder));
 
-    if (query.limit !== undefined) {
-      return baseQuery.limit(query.limit);
-    }
-
-    return baseQuery;
+    const rows = query.limit !== undefined ? await baseQuery.limit(query.limit) : await baseQuery;
+    return hydrateTasksWithExecutor(db, userId, rows);
   },
 
-  async findById(userId: string, id: string): Promise<TaskRow | null> {
+  async findById(userId: string, id: string): Promise<EnrichedTaskRow | null> {
     const db = getDb();
     const [row] = await db
       .select()
@@ -140,41 +323,197 @@ export const taskRepository = {
       .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
       .limit(1);
 
-    return row ?? null;
+    return hydrateSingleWithExecutor(db, userId, row);
   },
 
-  async update(userId: string, id: string, input: UpdateTaskInput): Promise<TaskRow | null> {
+  async update(userId: string, id: string, input: UpdateTaskInput): Promise<UpdateTaskRepoResult> {
     const db = getDb();
-    const updates: Partial<typeof tasks.$inferInsert> = {
-      updatedAt: new Date(),
-    };
 
-    if (input.title !== undefined) {
-      updates.title = input.title;
-    }
-    if (input.description !== undefined) {
-      updates.description = input.description === '' ? null : input.description;
-    }
-    if (input.dueDate !== undefined) {
-      updates.dueDate = input.dueDate === null ? null : new Date(input.dueDate);
-    }
-    if (input.priority !== undefined) {
-      updates.priority = input.priority;
-    }
-    if (input.completed !== undefined) {
-      updates.completed = input.completed;
-    }
+    return db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+        .limit(1);
 
-    const [updated] = await db
-      .update(tasks)
-      .set(updates)
-      .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
-      .returning();
+      if (!existing) {
+        return { status: 'not_found' };
+      }
 
-    return updated ?? null;
+      if (input.projectId !== undefined && input.projectId !== null) {
+        const ownedProject = await validateOwnedProject(tx, userId, input.projectId);
+        if (!ownedProject) {
+          return { status: 'project_not_found' };
+        }
+      }
+
+      const uniqueTagIds = input.tagIds !== undefined ? Array.from(new Set(input.tagIds)) : null;
+      if (uniqueTagIds !== null && uniqueTagIds.length > 0) {
+        const ownedTags = await validateOwnedTags(tx, userId, uniqueTagIds);
+        if (!ownedTags) {
+          return { status: 'tag_not_found' };
+        }
+      }
+
+      const updates: Partial<typeof tasks.$inferInsert> = {
+        updatedAt: new Date(),
+      };
+
+      if (input.title !== undefined) {
+        updates.title = input.title;
+      }
+      if (input.description !== undefined) {
+        updates.description = input.description === '' ? null : input.description;
+      }
+      if (input.dueDate !== undefined) {
+        updates.dueDate = input.dueDate === null ? null : new Date(input.dueDate);
+      }
+      if (input.priority !== undefined) {
+        updates.priority = input.priority;
+      }
+      if (input.completed !== undefined) {
+        updates.completed = input.completed;
+      }
+      if (input.projectId !== undefined) {
+        updates.projectId = input.projectId;
+      }
+
+      const [updated] = await tx
+        .update(tasks)
+        .set(updates)
+        .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+        .returning();
+
+      if (!updated) {
+        return { status: 'not_found' };
+      }
+
+      if (uniqueTagIds !== null) {
+        await tx.delete(taskTags).where(eq(taskTags.taskId, id));
+        if (uniqueTagIds.length > 0) {
+          await tx.insert(taskTags).values(uniqueTagIds.map((tagId) => ({ taskId: id, tagId })));
+        }
+      }
+
+      const data = await hydrateSingleWithExecutor(tx, userId, updated);
+      if (!data) {
+        return { status: 'not_found' };
+      }
+
+      return { status: 'updated', data };
+    });
   },
 
-  async softDelete(userId: string, id: string, now: Date = new Date()): Promise<TaskRow | null> {
+  async addTags(userId: string, id: string, tagIds: string[]): Promise<AddTaskTagsRepoResult> {
+    const db = getDb();
+    const uniqueIds = Array.from(new Set(tagIds));
+
+    return db.transaction(async (tx) => {
+      const [existingTask] = await tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+        .limit(1);
+
+      if (!existingTask) {
+        return { status: 'task_not_found' };
+      }
+
+      const ownedTags = await validateOwnedTags(tx, userId, uniqueIds);
+      if (!ownedTags) {
+        return { status: 'tag_not_found' };
+      }
+
+      const existingLinks = await tx
+        .select({ tagId: taskTags.tagId })
+        .from(taskTags)
+        .where(eq(taskTags.taskId, id));
+
+      const existingSet = new Set(existingLinks.map((row) => row.tagId));
+      const newIds = uniqueIds.filter((tagId) => !existingSet.has(tagId));
+
+      if (existingSet.size + newIds.length > MAX_TAGS_PER_TASK) {
+        return { status: 'tag_limit_exceeded' };
+      }
+
+      if (newIds.length > 0) {
+        await tx
+          .insert(taskTags)
+          .values(newIds.map((tagId) => ({ taskId: id, tagId })))
+          .onConflictDoNothing();
+
+        const [touched] = await tx
+          .update(tasks)
+          .set({ updatedAt: new Date() })
+          .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+          .returning();
+
+        const data = await hydrateSingleWithExecutor(tx, userId, touched ?? existingTask);
+        if (!data) {
+          return { status: 'task_not_found' };
+        }
+        return { status: 'updated', data };
+      }
+
+      const data = await hydrateSingleWithExecutor(tx, userId, existingTask);
+      if (!data) {
+        return { status: 'task_not_found' };
+      }
+      return { status: 'updated', data };
+    });
+  },
+
+  async removeTag(userId: string, id: string, tagId: string): Promise<RemoveTaskTagRepoResult> {
+    const db = getDb();
+
+    return db.transaction(async (tx) => {
+      const [existingTask] = await tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+        .limit(1);
+
+      if (!existingTask) {
+        return { status: 'task_not_found' };
+      }
+
+      const ownedTag = await validateOwnedTags(tx, userId, [tagId]);
+      if (!ownedTag) {
+        return { status: 'tag_not_found' };
+      }
+
+      const removed = await tx
+        .delete(taskTags)
+        .where(and(eq(taskTags.taskId, id), eq(taskTags.tagId, tagId)))
+        .returning({ tagId: taskTags.tagId });
+
+      if (removed.length > 0) {
+        const [touched] = await tx
+          .update(tasks)
+          .set({ updatedAt: new Date() })
+          .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+          .returning();
+
+        const data = await hydrateSingleWithExecutor(tx, userId, touched ?? existingTask);
+        if (!data) {
+          return { status: 'task_not_found' };
+        }
+        return { status: 'updated', data };
+      }
+
+      const data = await hydrateSingleWithExecutor(tx, userId, existingTask);
+      if (!data) {
+        return { status: 'task_not_found' };
+      }
+      return { status: 'updated', data };
+    });
+  },
+
+  async softDelete(
+    userId: string,
+    id: string,
+    now: Date = new Date(),
+  ): Promise<EnrichedTaskRow | null> {
     const db = getDb();
     const [deleted] = await db
       .update(tasks)
@@ -185,10 +524,10 @@ export const taskRepository = {
       .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
       .returning();
 
-    return deleted ?? null;
+    return hydrateSingleWithExecutor(db, userId, deleted);
   },
 
-  async complete(userId: string, id: string): Promise<TaskRow | null> {
+  async complete(userId: string, id: string): Promise<EnrichedTaskRow | null> {
     const db = getDb();
     const [updated] = await db
       .update(tasks)
@@ -199,7 +538,7 @@ export const taskRepository = {
       .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
       .returning();
 
-    return updated ?? null;
+    return hydrateSingleWithExecutor(db, userId, updated);
   },
 
   async purgeExpiredTrash(userId: string, cutoff: Date): Promise<number> {
@@ -207,7 +546,7 @@ export const taskRepository = {
     return purgeExpiredTrashWithExecutor(db, userId, cutoff);
   },
 
-  async listTrash(userId: string, cutoff: Date, limit?: number): Promise<TaskRow[]> {
+  async listTrash(userId: string, cutoff: Date, limit?: number): Promise<EnrichedTaskRow[]> {
     const db = getDb();
     return db.transaction(async (tx) => {
       await purgeExpiredTrashWithExecutor(tx, userId, cutoff);
@@ -220,11 +559,8 @@ export const taskRepository = {
         )
         .orderBy(desc(tasks.deletedAt), desc(tasks.createdAt));
 
-      if (limit !== undefined) {
-        return baseQuery.limit(limit);
-      }
-
-      return baseQuery;
+      const rows = limit !== undefined ? await baseQuery.limit(limit) : await baseQuery;
+      return hydrateTasksWithExecutor(tx, userId, rows);
     });
   },
 
@@ -233,7 +569,7 @@ export const taskRepository = {
     id: string,
     cutoff: Date,
     now: Date = new Date(),
-  ): Promise<TaskRow | null> {
+  ): Promise<EnrichedTaskRow | null> {
     const db = getDb();
     return db.transaction(async (tx) => {
       const [restored] = await tx
@@ -255,7 +591,7 @@ export const taskRepository = {
       await purgeExpiredTrashWithExecutor(tx, userId, cutoff);
 
       if (restored) {
-        return restored;
+        return hydrateSingleWithExecutor(tx, userId, restored);
       }
 
       // Idempotent restore when the task is already active for the same owner
@@ -265,7 +601,7 @@ export const taskRepository = {
         .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
         .limit(1);
 
-      return alreadyActive ?? null;
+      return hydrateSingleWithExecutor(tx, userId, alreadyActive);
     });
   },
 

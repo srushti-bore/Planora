@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TaskRow } from '@/db/schema';
-import { NotFoundError } from '@/lib/errors';
-import { taskRepository } from '@/repositories/task.repository';
+import { NotFoundError, ValidationError } from '@/lib/errors';
+import { taskRepository, type EnrichedTaskRow } from '@/repositories/task.repository';
 import { taskService } from '@/services/task.service';
+import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
 
 function makeTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
   const now = new Date('2026-12-16T10:00:00.000Z');
@@ -14,6 +15,7 @@ function makeTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
     completed: false,
     dueDate: null,
     priority: 'MEDIUM',
+    projectId: null,
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
@@ -21,14 +23,24 @@ function makeTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
   };
 }
 
-describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
+function makeEnrichedTask(overrides: Partial<TaskRow> = {}): EnrichedTaskRow {
+  return {
+    task: makeTaskRow(overrides),
+    project: null,
+    tags: [],
+  };
+}
+
+describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT-005)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it('creates a task and returns serialized DTO (FR-TASK-001)', async () => {
-    const row = makeTaskRow({ title: 'Write tests', priority: 'HIGH' });
-    const createSpy = vi.spyOn(taskRepository, 'create').mockResolvedValueOnce(row);
+    const row = makeEnrichedTask({ title: 'Write tests', priority: 'HIGH' });
+    const createSpy = vi
+      .spyOn(taskRepository, 'create')
+      .mockResolvedValueOnce({ status: 'created', data: row });
 
     const result = await taskService.create('local-user', {
       title: 'Write tests',
@@ -41,11 +53,44 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
     });
     expect(result.title).toBe('Write tests');
     expect(result.priority).toBe('HIGH');
+    expect(result.projectId).toBeNull();
+    expect(result.tags).toEqual([]);
     expect(result.createdAt).toBe('2026-12-16T10:00:00.000Z');
   });
 
+  it('rejects foreign projectId/tagIds on create and enforces 20-tag limit (FR-EXT-001)', async () => {
+    vi.spyOn(taskRepository, 'create')
+      .mockResolvedValueOnce({ status: 'project_not_found' })
+      .mockResolvedValueOnce({ status: 'tag_not_found' });
+
+    await expect(
+      taskService.create('local-user', {
+        title: 'Task',
+        priority: 'MEDIUM',
+        projectId: 'foreign-project',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    await expect(
+      taskService.create('local-user', {
+        title: 'Task',
+        priority: 'MEDIUM',
+        tagIds: ['foreign-tag'],
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    const tooManyTags = Array.from({ length: MAX_TAGS_PER_TASK + 1 }, (_, i) => `tag-${i}`);
+    await expect(
+      taskService.create('local-user', {
+        title: 'Task',
+        priority: 'MEDIUM',
+        tagIds: tooManyTags,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
   it('lists tasks with supplied query filters (FR-TASK-002)', async () => {
-    const row = makeTaskRow();
+    const row = makeEnrichedTask();
     const listSpy = vi.spyOn(taskRepository, 'list').mockResolvedValueOnce([row]);
 
     const result = await taskService.list('local-user', {
@@ -56,36 +101,77 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
 
     expect(listSpy).toHaveBeenCalledTimes(1);
     expect(result).toHaveLength(1);
-    expect(result[0]?.id).toBe(row.id);
+    expect(result[0]?.id).toBe(row.task.id);
   });
 
   it('returns task by id or throws NotFoundError when missing/unowned (FR-TASK-003, FR-TASK-010)', async () => {
-    const row = makeTaskRow();
+    const row = makeEnrichedTask();
     vi.spyOn(taskRepository, 'findById').mockResolvedValueOnce(row).mockResolvedValueOnce(null);
 
-    const found = await taskService.getById('local-user', row.id);
-    expect(found.id).toBe(row.id);
+    const found = await taskService.getById('local-user', row.task.id);
+    expect(found.id).toBe(row.task.id);
 
-    await expect(taskService.getById('other-user', row.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(taskService.getById('other-user', row.task.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
-  it('updates a task or throws NotFoundError when missing (FR-TASK-004)', async () => {
-    const updatedRow = makeTaskRow({ title: 'Updated' });
+  it('updates a task or throws NotFoundError when missing or references invalid project/tag (FR-TASK-004, FR-EXT-001)', async () => {
+    const updatedRow = makeEnrichedTask({ title: 'Updated' });
     vi.spyOn(taskRepository, 'update')
-      .mockResolvedValueOnce(updatedRow)
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce({ status: 'updated', data: updatedRow })
+      .mockResolvedValueOnce({ status: 'not_found' })
+      .mockResolvedValueOnce({ status: 'project_not_found' })
+      .mockResolvedValueOnce({ status: 'tag_not_found' });
 
-    const updated = await taskService.update('local-user', updatedRow.id, { title: 'Updated' });
+    const updated = await taskService.update('local-user', updatedRow.task.id, {
+      title: 'Updated',
+    });
     expect(updated.title).toBe('Updated');
 
     await expect(
-      taskService.update('other-user', updatedRow.id, { title: 'Updated' }),
+      taskService.update('other-user', updatedRow.task.id, { title: 'Updated' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      taskService.update('local-user', updatedRow.task.id, { projectId: 'foreign-project' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      taskService.update('local-user', updatedRow.task.id, { tagIds: ['foreign-tag'] }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('adds and removes tags on a task and enforces 20-tag limit (FR-EXT-001)', async () => {
+    const row = makeEnrichedTask();
+    vi.spyOn(taskRepository, 'addTags')
+      .mockResolvedValueOnce({ status: 'updated', data: row })
+      .mockResolvedValueOnce({ status: 'tag_limit_exceeded' })
+      .mockResolvedValueOnce({ status: 'task_not_found' });
+
+    await expect(taskService.addTags('local-user', row.task.id, ['tag-1'])).resolves.toMatchObject({
+      id: row.task.id,
+    });
+    await expect(taskService.addTags('local-user', row.task.id, ['tag-21'])).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(taskService.addTags('other-user', row.task.id, ['tag-1'])).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+
+    vi.spyOn(taskRepository, 'removeTag')
+      .mockResolvedValueOnce({ status: 'updated', data: row })
+      .mockResolvedValueOnce({ status: 'tag_not_found' });
+
+    await expect(taskService.removeTag('local-user', row.task.id, 'tag-1')).resolves.toMatchObject({
+      id: row.task.id,
+    });
+    await expect(
+      taskService.removeTag('local-user', row.task.id, 'foreign-tag'),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('soft-deletes a task or throws NotFoundError when missing (FR-TASK-005, FR-EXT-005)', async () => {
     const now = new Date('2026-12-16T10:00:00.000Z');
-    const deleted = makeTaskRow({ deletedAt: now });
+    const deleted = makeEnrichedTask({ deletedAt: now });
     const spy = vi
       .spyOn(taskRepository, 'softDelete')
       .mockResolvedValueOnce(deleted)
@@ -99,8 +185,8 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
   });
 
   it('completes a pending task and remains idempotent when already completed (FR-TASK-006)', async () => {
-    const pending = makeTaskRow({ completed: false });
-    const completed = makeTaskRow({ completed: true });
+    const pending = makeEnrichedTask({ completed: false });
+    const completed = makeEnrichedTask({ completed: true });
 
     const findSpy = vi
       .spyOn(taskRepository, 'findById')
@@ -109,22 +195,22 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
       .mockResolvedValueOnce(null);
     const completeSpy = vi.spyOn(taskRepository, 'complete').mockResolvedValueOnce(completed);
 
-    const first = await taskService.complete('local-user', pending.id);
+    const first = await taskService.complete('local-user', pending.task.id);
     expect(first.completed).toBe(true);
     expect(completeSpy).toHaveBeenCalledTimes(1);
 
-    const second = await taskService.complete('local-user', pending.id);
+    const second = await taskService.complete('local-user', pending.task.id);
     expect(second.completed).toBe(true);
     expect(completeSpy).toHaveBeenCalledTimes(1);
 
-    await expect(taskService.complete('other-user', pending.id)).rejects.toBeInstanceOf(
+    await expect(taskService.complete('other-user', pending.task.id)).rejects.toBeInstanceOf(
       NotFoundError,
     );
     expect(findSpy).toHaveBeenCalledTimes(3);
   });
 
   it('lists pending tasks ordered by dueDate ascending (FR-TASK-007)', async () => {
-    const pending = makeTaskRow({ completed: false });
+    const pending = makeEnrichedTask({ completed: false });
     const listSpy = vi.spyOn(taskRepository, 'list').mockResolvedValueOnce([pending]);
 
     const result = await taskService.getPending('local-user', 5);
@@ -140,7 +226,7 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
   it('lists trashed tasks with expiration metadata using the 30-day cutoff (FR-EXT-005, D-049)', async () => {
     const now = new Date('2026-12-16T12:00:00.000Z');
     const deletedAt = new Date('2026-12-10T12:00:00.000Z');
-    const trashed = makeTaskRow({ deletedAt });
+    const trashed = makeEnrichedTask({ deletedAt });
     const listTrashSpy = vi.spyOn(taskRepository, 'listTrash').mockResolvedValueOnce([trashed]);
 
     const result = await taskService.listTrash('local-user', { limit: 25 }, now);
@@ -158,22 +244,22 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
 
   it('restores an eligible trashed task or throws NotFoundError when missing/expired (FR-EXT-005)', async () => {
     const now = new Date('2026-12-16T12:00:00.000Z');
-    const restored = makeTaskRow({ deletedAt: null, updatedAt: now });
+    const restored = makeEnrichedTask({ deletedAt: null, updatedAt: now });
     const restoreSpy = vi
       .spyOn(taskRepository, 'restore')
       .mockResolvedValueOnce(restored)
       .mockResolvedValueOnce(null);
 
-    const dto = await taskService.restore('local-user', restored.id, now);
+    const dto = await taskService.restore('local-user', restored.task.id, now);
     expect(restoreSpy).toHaveBeenCalledWith(
       'local-user',
-      restored.id,
+      restored.task.id,
       new Date('2026-11-16T12:00:00.000Z'),
       now,
     );
-    expect(dto.id).toBe(restored.id);
+    expect(dto.id).toBe(restored.task.id);
 
-    await expect(taskService.restore('other-user', restored.id, now)).rejects.toBeInstanceOf(
+    await expect(taskService.restore('other-user', restored.task.id, now)).rejects.toBeInstanceOf(
       NotFoundError,
     );
   });

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { projectIdSchema, type ProjectSummaryDto } from './project.schema';
+import { tagIdSchema, taskTagIdsSchema, type TagSummaryDto } from './tag.schema';
 
 export const taskPrioritySchema = z.enum(['LOW', 'MEDIUM', 'HIGH']);
 export type TaskPriority = z.infer<typeof taskPrioritySchema>;
@@ -32,6 +34,8 @@ export const createTaskSchema = z.object({
     .optional(),
   dueDate: isoDateTimeSchema.nullable().optional(),
   priority: taskPrioritySchema.default('MEDIUM'),
+  projectId: projectIdSchema.nullable().optional(),
+  tagIds: taskTagIdsSchema.optional(),
 });
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
@@ -54,6 +58,8 @@ export const updateTaskSchema = z
     dueDate: isoDateTimeSchema.nullable().optional(),
     priority: taskPrioritySchema.optional(),
     completed: z.boolean().optional(),
+    projectId: projectIdSchema.nullable().optional(),
+    tagIds: taskTagIdsSchema.optional(),
   })
   .refine(
     (data) =>
@@ -61,7 +67,9 @@ export const updateTaskSchema = z
       data.description !== undefined ||
       data.dueDate !== undefined ||
       data.priority !== undefined ||
-      data.completed !== undefined,
+      data.completed !== undefined ||
+      data.projectId !== undefined ||
+      data.tagIds !== undefined,
     { message: 'At least one field must be provided to update' },
   );
 
@@ -70,6 +78,8 @@ export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export const listTasksQuerySchema = z.object({
   status: taskStatusFilterSchema.default('all'),
   priority: taskPrioritySchema.optional(),
+  projectId: z.union([z.literal('unassigned'), projectIdSchema]).optional(),
+  tagId: tagIdSchema.optional(),
   dueBefore: isoDateTimeSchema.optional(),
   dueAfter: isoDateTimeSchema.optional(),
   search: z.string().trim().max(200, 'Search query must be at most 200 characters').optional(),
@@ -94,6 +104,9 @@ export interface TaskDto {
   completed: boolean;
   dueDate: string | null;
   priority: TaskPriority;
+  projectId: string | null;
+  project: ProjectSummaryDto | null;
+  tags: TagSummaryDto[];
   createdAt: string;
   updatedAt: string;
 }

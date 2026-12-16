@@ -34,6 +34,24 @@
   --danger-fg: #b42318;
   --danger-hover-bg: #fce4e4;
   --focus-ring: #315a86;
+  --org-slate-bg: #eef2f6;
+  --org-slate-fg: #334155;
+  --org-slate-dot: #64748b;
+  --org-sky-bg: #e6f2fc;
+  --org-sky-fg: #184e77;
+  --org-sky-dot: #3b82c4;
+  --org-indigo-bg: #ebeefe;
+  --org-indigo-fg: #3730a3;
+  --org-indigo-dot: #5b63d3;
+  --org-amber-bg: #fff0d9;
+  --org-amber-fg: #92400e;
+  --org-amber-dot: #d97706;
+  --org-rose-bg: #fce8ee;
+  --org-rose-fg: #9f1239;
+  --org-rose-dot: #e11d48;
+  --org-violet-bg: #f3ecfe;
+  --org-violet-fg: #5b21b6;
+  --org-violet-dot: #8b5cf6;
 }
 
 [data-period='morning'] {
@@ -108,6 +126,24 @@
   --danger-fg: #b42318;
   --danger-hover-bg: #fce4e4;
   --focus-ring: #315a86;
+  --org-slate-bg: #eef2f6;
+  --org-slate-fg: #334155;
+  --org-slate-dot: #64748b;
+  --org-sky-bg: #e6f2fc;
+  --org-sky-fg: #184e77;
+  --org-sky-dot: #3b82c4;
+  --org-indigo-bg: #ebeefe;
+  --org-indigo-fg: #3730a3;
+  --org-indigo-dot: #5b63d3;
+  --org-amber-bg: #fff0d9;
+  --org-amber-fg: #92400e;
+  --org-amber-dot: #d97706;
+  --org-rose-bg: #fce8ee;
+  --org-rose-fg: #9f1239;
+  --org-rose-dot: #e11d48;
+  --org-violet-bg: #f3ecfe;
+  --org-violet-fg: #5b21b6;
+  --org-violet-dot: #8b5cf6;
 }
 
 [data-period='night'][data-theme='light'] {
@@ -136,6 +172,24 @@
   --danger-fg: #fca5a5;
   --danger-hover-bg: rgba(248, 113, 113, 0.16);
   --focus-ring: #9b9ceb;
+  --org-slate-bg: rgba(148, 163, 184, 0.18);
+  --org-slate-fg: #e2e8f0;
+  --org-slate-dot: #94a3b8;
+  --org-sky-bg: rgba(56, 189, 248, 0.16);
+  --org-sky-fg: #bae6fd;
+  --org-sky-dot: #7dd3fc;
+  --org-indigo-bg: rgba(129, 140, 248, 0.18);
+  --org-indigo-fg: #c7d2fe;
+  --org-indigo-dot: #a5b4fc;
+  --org-amber-bg: rgba(251, 191, 36, 0.18);
+  --org-amber-fg: #fde68a;
+  --org-amber-dot: #fbbf24;
+  --org-rose-bg: rgba(251, 113, 133, 0.18);
+  --org-rose-fg: #fecdd3;
+  --org-rose-dot: #fda4af;
+  --org-violet-bg: rgba(167, 139, 250, 0.18);
+  --org-violet-fg: #ddd6fe;
+  --org-violet-dot: #c4b5fd;
 }
 
 html,

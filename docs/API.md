@@ -1,8 +1,8 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`).  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`).  
 **Base URL:** `http://localhost:3000`  
-**User Scoping:** All `/api/tasks*` and `/api/trash*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
+**User Scoping:** All `/api/tasks*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
 ---
 
@@ -72,6 +72,9 @@ Returns application and PostgreSQL connection health.
   "completed": false,
   "dueDate": "2026-12-17T11:30:00.000Z",
   "priority": "HIGH",
+  "projectId": null,
+  "project": null,
+  "tags": [],
   "createdAt": "2026-12-16T10:00:00.000Z",
   "updatedAt": "2026-12-16T10:00:00.000Z"
 }
@@ -86,6 +89,8 @@ List active (non-trashed) tasks owned by the current user with optional filters,
 - **Query Parameters (all optional):**
   - `status`: `'all'` (default) | `'pending'` | `'completed'`
   - `priority`: `'LOW'` | `'MEDIUM'` | `'HIGH'`
+  - `projectId`: `'unassigned'` or Project UUID (`WP-1B-03`)
+  - `tagId`: Tag UUID (`WP-1B-03`)
   - `dueBefore`: ISO 8601 datetime with offset (e.g. `2026-12-20T23:59:59.000Z`)
   - `dueAfter`: ISO 8601 datetime with offset
   - `search`: Case-insensitive substring matched against `title` and `description` (max 200 chars)
@@ -108,16 +113,21 @@ Create a new task.
     "title": "Plan project structure",
     "description": "Optional notes (max 2000 chars)",
     "dueDate": "2026-12-17T11:30:00.000Z",
-    "priority": "HIGH"
+    "priority": "HIGH",
+    "projectId": "223e4567-e89b-42d3-a456-426614174000",
+    "tagIds": ["323e4567-e89b-42d3-a456-426614174000"]
   }
   ```
   - `title` (required): trimmed string, 1–200 characters.
   - `description` (optional/nullable): trimmed string, max 2000 characters.
   - `dueDate` (optional/nullable): ISO 8601 datetime with offset.
   - `priority` (optional): `'LOW' | 'MEDIUM' | 'HIGH'` (defaults to `'MEDIUM'`).
+  - `projectId` (optional/nullable): owned Project UUID.
+  - `tagIds` (optional): array of owned Tag UUIDs (deduplicated, max 20 per task).
 - **Responses:**
   - `201 Created`: `{ "task": TaskDto }`
   - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND` (referenced `projectId` or `tagIds` missing or owned by another user)
 
 ---
 
@@ -145,7 +155,9 @@ Partially update a task. Only supplied fields are modified; at least one field m
     "description": null,
     "dueDate": null,
     "priority": "MEDIUM",
-    "completed": false
+    "completed": false,
+    "projectId": null,
+    "tagIds": []
   }
   ```
 - **Responses:**
@@ -208,6 +220,9 @@ Extends `TaskDto` with Trash retention metadata:
   "completed": false,
   "dueDate": "2026-12-17T11:30:00.000Z",
   "priority": "HIGH",
+  "projectId": null,
+  "project": null,
+  "tags": [],
   "createdAt": "2026-12-16T10:00:00.000Z",
   "updatedAt": "2026-12-16T10:00:00.000Z",
   "deletedAt": "2026-12-16T12:00:00.000Z",
@@ -239,3 +254,121 @@ Permanently delete a single task currently in Trash (hard delete). Active tasks 
   - `204 No Content` (empty body)
   - `400 Bad Request`: `VALIDATION_ERROR`
   - `404 Not Found`: `NOT_FOUND` (missing, still active, expired, or owned by another user)
+
+---
+
+### `POST /api/tasks/:id/tags`
+
+Idempotently attach up to 20 total owned tags to an active task (`WP-1B-03`, `FR-EXT-001`).
+
+- **Path Parameter:** `id` (Task UUID)
+- **Request Body:** `{ "tagIds": ["<tag-uuid>"] }` (`1..20` unique Tag UUIDs)
+- **Responses:**
+  - `200 OK`: `{ "task": TaskDto }`
+  - `400 Bad Request`: `VALIDATION_ERROR` (invalid input or adding exceeds `MAX_TAGS_PER_TASK = 20`)
+  - `404 Not Found`: `NOT_FOUND` (task or any referenced tag missing/foreign)
+
+---
+
+### `DELETE /api/tasks/:id/tags/:tagId`
+
+Detach a single owned tag from an active task (idempotent if already detached).
+
+- **Path Parameters:** `id` (Task UUID), `tagId` (Tag UUID)
+- **Responses:**
+  - `200 OK`: `{ "task": TaskDto }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND`
+
+---
+
+## Projects (`WP-1B-03` / `FR-EXT-001`, `D-045`)
+
+> Note: Separate Categories are excluded per `D-045`. Projects have a 1:N relationship with tasks (`tasks.project_id`, `ON DELETE SET NULL`).
+
+### Project Resource (`ProjectDto`)
+
+```json
+{
+  "id": "223e4567-e89b-42d3-a456-426614174000",
+  "userId": "local-user",
+  "name": "Work",
+  "colorKey": "indigo",
+  "archived": false,
+  "taskCount": 3,
+  "createdAt": "2026-12-16T10:00:00.000Z",
+  "updatedAt": "2026-12-16T10:00:00.000Z"
+}
+```
+
+- Allowed `colorKey` values: `'slate' | 'sky' | 'indigo' | 'amber' | 'rose' | 'violet'`
+- `taskCount` counts active (`deleted_at IS NULL`) owned tasks in the project.
+
+### `GET /api/projects`
+
+- **Query Parameters (optional):** `status`: `'active'` (default) | `'archived'` | `'all'`
+- **Responses:** `200 OK`: `{ "projects": ProjectDto[] }` | `400 Bad Request`: `VALIDATION_ERROR`
+
+### `POST /api/projects`
+
+- **Request Body:** `{ "name": "Work", "colorKey": "indigo" }` (`name` 1–80 chars, unique case-insensitively per user)
+- **Responses:** `201 Created`: `{ "project": ProjectDto }` | `400` `VALIDATION_ERROR` | `409` `CONFLICT`
+
+### `GET /api/projects/:id`
+
+- **Responses:** `200 OK`: `{ "project": ProjectDto }` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`
+
+### `PATCH /api/projects/:id`
+
+- **Request Body (at least one field):** `{ "name"?, "colorKey"?, "archived"? }`
+- **Responses:** `200 OK`: `{ "project": ProjectDto }` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND` | `409` `CONFLICT`
+
+### `DELETE /api/projects/:id`
+
+Delete a project without deleting its tasks.
+
+- **Query Parameters (optional):**
+  - `mode`: `'unassign'` (default — sets `tasks.project_id = NULL`) | `'reassign'` (moves tasks to `targetProjectId`)
+  - `targetProjectId`: owned target Project UUID (required when `mode=reassign`, must differ from `:id`)
+- **Responses:** `204 No Content` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`
+
+---
+
+## Tags (`WP-1B-03` / `FR-EXT-001`, `D-045`)
+
+### Tag Resource (`TagDto`)
+
+```json
+{
+  "id": "323e4567-e89b-42d3-a456-426614174000",
+  "userId": "local-user",
+  "name": "urgent",
+  "colorKey": "rose",
+  "taskCount": 2,
+  "createdAt": "2026-12-16T10:00:00.000Z"
+}
+```
+
+### `GET /api/tags`
+
+- **Responses:** `200 OK`: `{ "tags": TagDto[] }`
+
+### `POST /api/tags`
+
+- **Request Body:** `{ "name": "urgent", "colorKey": "rose" }` (`name` 1–40 chars, unique case-insensitively per user)
+- **Responses:** `201 Created`: `{ "tag": TagDto }` | `400` `VALIDATION_ERROR` | `409` `CONFLICT`
+
+### `GET /api/tags/:id`
+
+- **Responses:** `200 OK`: `{ "tag": TagDto }` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`
+
+### `PATCH /api/tags/:id`
+
+- **Request Body (at least one field):** `{ "name"?, "colorKey"? }`
+- **Responses:** `200 OK`: `{ "tag": TagDto }` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND` | `409` `CONFLICT`
+
+### `DELETE /api/tags/:id`
+
+Delete a tag and remove its `task_tags` associations without deleting tasks.
+
+- **Responses:** `204 No Content` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`

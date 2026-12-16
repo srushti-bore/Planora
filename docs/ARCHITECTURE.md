@@ -134,22 +134,58 @@ Rule: do not add new top-level folders or move layers without updating this sect
 
 PostgreSQL 13 or newer. UUID primary keys (`gen_random_uuid()`). Timestamps are `timestamptz`.
 
-### tasks (Phase 0 + WP-1B-02)
+### tasks (Phase 0 + WP-1B-02 + WP-1B-03)
 
-| Column      | Type                                        | Notes                                                                                  |
-| ----------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| id          | uuid PK                                     |                                                                                        |
-| user_id     | text not null default `'local-user'`        | Ownership; used in every query                                                         |
-| title       | varchar(200) not null                       |                                                                                        |
-| description | text null                                   | max 2000 enforced by validation                                                        |
-| completed   | boolean not null default false              |                                                                                        |
-| due_date    | timestamptz null                            |                                                                                        |
-| priority    | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM` |                                                                                        |
-| created_at  | timestamptz default now()                   |                                                                                        |
-| updated_at  | timestamptz default now()                   | updated on every change                                                                |
-| deleted_at  | timestamptz null                            | `WP-1B-02` soft-delete timestamp (`NULL` = active; 30-day Trash retention per `D-049`) |
+| Column      | Type                                            | Notes                                                                                  |
+| ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+| id          | uuid PK                                         |                                                                                        |
+| user_id     | text not null default `'local-user'`            | Ownership; used in every query                                                         |
+| title       | varchar(200) not null                           |                                                                                        |
+| description | text null                                       | max 2000 enforced by validation                                                        |
+| completed   | boolean not null default false                  |                                                                                        |
+| due_date    | timestamptz null                                |                                                                                        |
+| priority    | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM`     |                                                                                        |
+| project_id  | uuid null FK -> projects.id, on delete set null | `WP-1B-03` optional 1:N project association (`D-045`)                                  |
+| deleted_at  | timestamptz null                                | `WP-1B-02` soft-delete timestamp (`NULL` = active; 30-day Trash retention per `D-049`) |
+| created_at  | timestamptz default now()                       |                                                                                        |
+| updated_at  | timestamptz default now()                       | updated on every change                                                                |
 
-Indexes: `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, deleted_at)`.
+Indexes: `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, deleted_at)`, `(user_id, deleted_at, project_id)`.
+
+### projects (`WP-1B-03` / `FR-EXT-001`, `D-045`)
+
+| Column     | Type                                   | Notes                                                |
+| ---------- | -------------------------------------- | ---------------------------------------------------- |
+| id         | uuid PK                                |                                                      |
+| user_id    | text not null default `'local-user'`   | Ownership; used in every query                       |
+| name       | varchar(80) not null                   | Unique per user (case-insensitive)                   |
+| color_key  | varchar(24) not null default `'slate'` | Palette token (`slate/sky/indigo/amber/rose/violet`) |
+| archived   | boolean not null default false         |                                                      |
+| created_at | timestamptz default now()              |                                                      |
+| updated_at | timestamptz default now()              |                                                      |
+
+Indexes: unique `(user_id, lower(name))`, `(user_id, archived)`.
+
+### tags (`WP-1B-03` / `FR-EXT-001`, `D-045`)
+
+| Column     | Type                                 | Notes                              |
+| ---------- | ------------------------------------ | ---------------------------------- |
+| id         | uuid PK                              |                                    |
+| user_id    | text not null default `'local-user'` | Ownership; used in every query     |
+| name       | varchar(40) not null                 | Unique per user (case-insensitive) |
+| color_key  | varchar(24) not null default `'sky'` | Palette token                      |
+| created_at | timestamptz default now()            |                                    |
+
+Index: unique `(user_id, lower(name))`.
+
+### task_tags (`WP-1B-03` / `FR-EXT-001`, `D-045`)
+
+| Column  | Type                                      | Notes                                  |
+| ------- | ----------------------------------------- | -------------------------------------- |
+| task_id | uuid PK FK -> tasks.id, on delete cascade | Max 20 tags per task (`PO-1B-EDGE-07`) |
+| tag_id  | uuid PK FK -> tags.id, on delete cascade  |                                        |
+
+Primary Key: `(task_id, tag_id)`. Index: `(tag_id, task_id)`.
 
 ### conversations (Phase 5)
 

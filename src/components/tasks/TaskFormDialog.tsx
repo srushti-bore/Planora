@@ -4,6 +4,9 @@ import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ModalDialog } from '@/components/ui/ModalDialog';
 import { fromDateTimeLocalInput, toDateTimeLocalInput } from '@/lib/dates';
+import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
+import type { ProjectDto } from '@/validation/project.schema';
+import type { TagDto } from '@/validation/tag.schema';
 import {
   createTaskSchema,
   updateTaskSchema,
@@ -12,12 +15,16 @@ import {
   type TaskPriority,
   type UpdateTaskInput,
 } from '@/validation/task.schema';
+import { getOrganizationColorStyle } from './organization-colors';
 import { TaskClientError } from './task-client';
 
 interface TaskFormDialogProps {
   open: boolean;
   task: TaskDto | null;
   timeZone: string;
+  projects: ProjectDto[];
+  tags: TagDto[];
+  defaultProjectId?: string;
   onClose: () => void;
   onCreate: (input: CreateTaskFormInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
@@ -26,12 +33,32 @@ interface TaskFormDialogProps {
 interface TaskFormBodyProps {
   task: TaskDto | null;
   timeZone: string;
+  projects: ProjectDto[];
+  tags: TagDto[];
+  defaultProjectId?: string;
   onClose: () => void;
   onCreate: (input: CreateTaskFormInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
 }
 
-function TaskFormBody({ task, timeZone, onClose, onCreate, onUpdate }: TaskFormBodyProps) {
+function haveSameStringMembers(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  const setA = new Set(a);
+  return b.every((item) => setA.has(item));
+}
+
+function TaskFormBody({
+  task,
+  timeZone,
+  projects,
+  tags,
+  defaultProjectId,
+  onClose,
+  onCreate,
+  onUpdate,
+}: TaskFormBodyProps) {
   const isEditing = task !== null;
 
   const [title, setTitle] = useState(task?.title ?? '');
@@ -40,10 +67,32 @@ function TaskFormBody({ task, timeZone, onClose, onCreate, onUpdate }: TaskFormB
   const [dueLocal, setDueLocal] = useState(
     task ? toDateTimeLocalInput(task.dueDate, timeZone) : '',
   );
+  const [projectId, setProjectId] = useState<string>(task?.projectId ?? defaultProjectId ?? '');
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
+    task ? task.tags.map((t) => t.id) : [],
+  );
   const [completed, setCompleted] = useState(task?.completed ?? false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const selectableProjects = projects.filter(
+    (project) => !project.archived || project.id === task?.projectId,
+  );
+
+  const toggleTag = (tagId: string) => {
+    setFieldError(null);
+    setSelectedTagIds((prev) => {
+      if (prev.includes(tagId)) {
+        return prev.filter((id) => id !== tagId);
+      }
+      if (prev.length >= MAX_TAGS_PER_TASK) {
+        setFieldError(`A task can have at most ${MAX_TAGS_PER_TASK} tags.`);
+        return prev;
+      }
+      return [...prev, tagId];
+    });
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -79,6 +128,14 @@ function TaskFormBody({ task, timeZone, onClose, onCreate, onUpdate }: TaskFormB
         if (completed !== task.completed) {
           patch.completed = completed;
         }
+        const normalizedProjectId = projectId ? projectId : null;
+        if (normalizedProjectId !== (task.projectId ?? null)) {
+          patch.projectId = normalizedProjectId;
+        }
+        const originalTagIds = task.tags.map((t) => t.id);
+        if (!haveSameStringMembers(selectedTagIds, originalTagIds)) {
+          patch.tagIds = selectedTagIds;
+        }
 
         if (Object.keys(patch).length === 0) {
           onClose();
@@ -98,6 +155,8 @@ function TaskFormBody({ task, timeZone, onClose, onCreate, onUpdate }: TaskFormB
           description: description.trim() === '' ? null : description.trim(),
           priority,
           dueDate: dueIso,
+          projectId: projectId ? projectId : null,
+          tagIds: selectedTagIds.length > 0 ? selectedTagIds : undefined,
         };
         const parsed = createTaskSchema.safeParse(payload);
         if (!parsed.success) {
@@ -208,6 +267,74 @@ function TaskFormBody({ task, timeZone, onClose, onCreate, onUpdate }: TaskFormB
         </div>
       </div>
 
+      <div>
+        <label
+          htmlFor="task-form-project"
+          className="mb-1 block text-xs font-medium text-[var(--muted-color)]"
+        >
+          Project
+        </label>
+        <select
+          id="task-form-project"
+          value={projectId}
+          onChange={(e) => setProjectId(e.target.value)}
+          className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-color)]"
+        >
+          <option value="">Inbox (No project)</option>
+          {selectableProjects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.archived ? `${project.name} (Archived)` : project.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-xs font-medium text-[var(--muted-color)]">Tags</span>
+          <span className="text-xs text-[var(--muted-color)]">
+            {selectedTagIds.length}/{MAX_TAGS_PER_TASK}
+          </span>
+        </div>
+        {tags.length === 0 ? (
+          <p className="text-xs text-[var(--muted-color)]">
+            No tags created yet. Use Manage Projects &amp; Tags to create tags.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map((tag) => {
+              const selected = selectedTagIds.includes(tag.id);
+              const style = getOrganizationColorStyle(tag.colorKey);
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => toggleTag(tag.id)}
+                  className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 text-xs font-medium transition-colors ${
+                    selected
+                      ? 'border-[var(--focus-ring)] ring-1 ring-[var(--focus-ring)]'
+                      : 'border-[var(--border-color)] opacity-80 hover:opacity-100'
+                  }`}
+                  style={
+                    selected
+                      ? { backgroundColor: style.bg, color: style.fg }
+                      : { backgroundColor: 'var(--input-bg)', color: 'var(--muted-color)' }
+                  }
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: style.dot }}
+                  />
+                  {tag.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {isEditing ? (
         <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-[var(--text-color)]">
           <input
@@ -245,6 +372,9 @@ export function TaskFormDialog({
   open,
   task,
   timeZone,
+  projects,
+  tags,
+  defaultProjectId,
   onClose,
   onCreate,
   onUpdate,
@@ -260,9 +390,12 @@ export function TaskFormDialog({
     >
       {open ? (
         <TaskFormBody
-          key={task?.id ?? 'new'}
+          key={task?.id ?? `new-${defaultProjectId ?? ''}`}
           task={task}
           timeZone={timeZone}
+          projects={projects}
+          tags={tags}
+          defaultProjectId={defaultProjectId}
           onClose={onClose}
           onCreate={onCreate}
           onUpdate={onUpdate}

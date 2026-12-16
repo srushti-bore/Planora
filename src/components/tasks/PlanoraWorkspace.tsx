@@ -7,12 +7,16 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { UndoToast } from '@/components/ui/UndoToast';
 import { getTimePeriod, getTimePeriodMetadata, type TimePeriod } from '@/lib/dates';
+import type { ProjectDto } from '@/validation/project.schema';
+import type { TagDto } from '@/validation/tag.schema';
 import type {
   CreateTaskFormInput,
   TaskDto,
   TrashedTaskDto,
   UpdateTaskInput,
 } from '@/validation/task.schema';
+import { ManageOrganizationDialog } from './ManageOrganizationDialog';
+import { getOrganizationColorStyle } from './organization-colors';
 import { QuickAddCard } from './QuickAddCard';
 import { SettingsView } from './SettingsView';
 import {
@@ -30,10 +34,14 @@ import {
   completeTaskRequest,
   createTaskRequest,
   deleteTaskRequest,
+  fetchProjects,
+  fetchTags,
   fetchTasks,
   fetchTrash,
   permanentDeleteTaskRequest,
+  PROJECTS_ALL_URL,
   restoreTaskRequest,
+  TAGS_URL,
   TaskClientError,
   TRASH_URL,
   updateTaskRequest,
@@ -148,6 +156,8 @@ export function PlanoraWorkspace({
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskDto | null>(null);
+  const [orgDialogOpen, setOrgDialogOpen] = useState(false);
+  const [orgDialogTab, setOrgDialogTab] = useState<'projects' | 'tags'>('projects');
   const [deletingTask, setDeletingTask] = useState<TaskDto | null>(null);
   const [permanentDeletingTask, setPermanentDeletingTask] = useState<TrashedTaskDto | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -183,6 +193,13 @@ export function PlanoraWorkspace({
       buildTasksUrl({
         status: filters.status,
         priority: filters.priority || undefined,
+        projectId:
+          filters.projectId === 'unassigned'
+            ? 'unassigned'
+            : filters.projectId
+              ? filters.projectId
+              : undefined,
+        tagId: filters.tagId || undefined,
         search: debouncedSearch || undefined,
         dueAfter: filters.dueAfterDate ? `${filters.dueAfterDate}T00:00:00.000Z` : undefined,
         dueBefore: filters.dueBeforeDate ? `${filters.dueBeforeDate}T23:59:59.999Z` : undefined,
@@ -194,13 +211,17 @@ export function PlanoraWorkspace({
       filters.dueAfterDate,
       filters.dueBeforeDate,
       filters.priority,
+      filters.projectId,
       filters.sortBy,
       filters.sortOrder,
       filters.status,
+      filters.tagId,
     ],
   );
 
   const allTasksQuery = useSWR<TaskDto[], TaskClientError>(allTasksUrl, fetchTasks);
+  const projectsQuery = useSWR<ProjectDto[], TaskClientError>(PROJECTS_ALL_URL, fetchProjects);
+  const tagsQuery = useSWR<TagDto[], TaskClientError>(TAGS_URL, fetchTags);
   const filteredTasksQuery = useSWR<TaskDto[], TaskClientError>(
     activeView === 'tasks' ? filteredTasksUrl : null,
     fetchTasks,
@@ -221,16 +242,49 @@ export function PlanoraWorkspace({
   }, [undoTask]);
 
   const allTasks = allTasksQuery.data ?? [];
+  const projects = projectsQuery.data ?? [];
+  const activeProjects = projects.filter((project) => !project.archived);
+  const tags = tagsQuery.data ?? [];
   const totalCount = allTasks.length;
   const completedTasks = allTasks.filter((t) => t.completed);
   const pendingTasks = allTasks.filter((t) => !t.completed);
   const homeTasks = pendingTasks.length > 0 ? pendingTasks : allTasks;
+  const unassignedCount = allTasks.filter((t) => t.projectId === null).length;
+
+  const selectedProject =
+    filters.projectId && filters.projectId !== 'unassigned'
+      ? (projects.find((project) => project.id === filters.projectId) ?? null)
+      : null;
+
+  const defaultFormProjectId =
+    activeView === 'tasks' && filters.projectId && filters.projectId !== 'unassigned'
+      ? filters.projectId
+      : undefined;
 
   const revalidateAll = async () => {
     await mutate(
       (key) =>
-        typeof key === 'string' && (key.startsWith('/api/tasks') || key.startsWith('/api/trash')),
+        typeof key === 'string' &&
+        (key.startsWith('/api/tasks') ||
+          key.startsWith('/api/trash') ||
+          key.startsWith('/api/projects') ||
+          key.startsWith('/api/tags')),
     );
+  };
+
+  const openProjectFilter = (projectId: string) => {
+    setActiveView('tasks');
+    setFilters((prev) => ({ ...prev, projectId }));
+  };
+
+  const openTagFilter = (tagId: string) => {
+    setActiveView('tasks');
+    setFilters((prev) => ({ ...prev, tagId }));
+  };
+
+  const openOrganizationDialog = (tab: 'projects' | 'tags' = 'projects') => {
+    setOrgDialogTab(tab);
+    setOrgDialogOpen(true);
   };
 
   const handleCreate = async (input: CreateTaskFormInput) => {
@@ -408,6 +462,72 @@ export function PlanoraWorkspace({
               );
             })}
           </nav>
+
+          <div className="mt-6 hidden border-t border-[var(--border-color)] pt-5 lg:block">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--sidebar-muted)]">
+                Projects
+              </span>
+              <button
+                type="button"
+                onClick={() => openOrganizationDialog('projects')}
+                className="cursor-pointer rounded-[var(--radius-sm)] px-1.5 py-0.5 text-xs font-medium text-[var(--scene-accent)] hover:bg-[var(--sidebar-active-bg)]/60"
+              >
+                Manage
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                onClick={() => openProjectFilter('unassigned')}
+                className={`flex min-h-[38px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-1.5 text-xs font-medium transition-colors ${
+                  activeView === 'tasks' && filters.projectId === 'unassigned'
+                    ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
+                    : 'text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-active-bg)]/50 hover:text-[var(--sidebar-text)]'
+                }`}
+              >
+                <span className="truncate">Inbox (No project)</span>
+                <span className="text-[11px] opacity-80">{unassignedCount}</span>
+              </button>
+
+              {activeProjects.map((project) => {
+                const style = getOrganizationColorStyle(project.colorKey);
+                const selected = activeView === 'tasks' && filters.projectId === project.id;
+                return (
+                  <button
+                    key={project.id}
+                    type="button"
+                    onClick={() => openProjectFilter(project.id)}
+                    className={`flex min-h-[38px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-1.5 text-xs font-medium transition-colors ${
+                      selected
+                        ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
+                        : 'text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-active-bg)]/50 hover:text-[var(--sidebar-text)]'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: style.dot }}
+                      />
+                      <span className="truncate">{project.name}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] opacity-80">{project.taskCount}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => openOrganizationDialog('tags')}
+                className="mt-2 flex min-h-[36px] cursor-pointer items-center justify-between rounded-[var(--radius-md)] px-3 py-1 text-xs font-medium text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-active-bg)]/50 hover:text-[var(--sidebar-text)]"
+              >
+                <span>Tags</span>
+                <span className="text-[11px] opacity-80">{tags.length}</span>
+              </button>
+            </div>
+          </div>
         </aside>
 
         {/* Mobile Top Bar & Compact Nav */}
@@ -539,6 +659,8 @@ export function PlanoraWorkspace({
                 <div className="order-1 lg:order-2 flex flex-col gap-5">
                   <QuickAddCard
                     timeZone={timeZone}
+                    projects={projects}
+                    tags={tags}
                     inputRef={quickAddInputRef}
                     onQuickCreate={handleCreate}
                   />
@@ -594,6 +716,8 @@ export function PlanoraWorkspace({
                       setDeleteError(null);
                       setDeletingTask(task);
                     }}
+                    onSelectProject={openProjectFilter}
+                    onSelectTag={openTagFilter}
                   />
                 </section>
 
@@ -610,18 +734,35 @@ export function PlanoraWorkspace({
 
             {activeView === 'tasks' ? (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] px-5 py-4 shadow-[var(--shadow-card)]">
                   <div>
-                    <h2 className="text-xl font-semibold text-[var(--text-color)]">All Tasks</h2>
+                    <h2 className="text-xl font-semibold text-[var(--text-color)]">
+                      {selectedProject
+                        ? selectedProject.name
+                        : filters.projectId === 'unassigned'
+                          ? 'Inbox'
+                          : 'All Tasks'}
+                    </h2>
                     <p className="text-xs text-[var(--muted-color)]">
-                      Filter, search, sort, and manage your tasks.
+                      Filter, search, sort, and organize your tasks by project and tag.
                     </p>
                   </div>
-                  <Button onClick={openCreateDialog}>+ New Task</Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openOrganizationDialog('projects')}
+                    >
+                      Projects &amp; Tags
+                    </Button>
+                    <Button onClick={openCreateDialog}>+ New Task</Button>
+                  </div>
                 </div>
 
                 <TaskFilters
                   filters={filters}
+                  projects={projects}
+                  tags={tags}
                   searchInputRef={searchInputRef}
                   onChange={setFilters}
                   onReset={() => setFilters(DEFAULT_FILTERS)}
@@ -647,6 +788,8 @@ export function PlanoraWorkspace({
                       setDeleteError(null);
                       setDeletingTask(task);
                     }}
+                    onSelectProject={openProjectFilter}
+                    onSelectTag={openTagFilter}
                   />
                 </section>
               </div>
@@ -685,6 +828,8 @@ export function PlanoraWorkspace({
                     setDeleteError(null);
                     setDeletingTask(task);
                   }}
+                  onSelectProject={openProjectFilter}
+                  onSelectTag={openTagFilter}
                 />
               </section>
             ) : null}
@@ -720,12 +865,30 @@ export function PlanoraWorkspace({
         open={formOpen}
         task={editingTask}
         timeZone={timeZone}
+        projects={projects}
+        tags={tags}
+        defaultProjectId={defaultFormProjectId}
         onClose={() => {
           setFormOpen(false);
           setEditingTask(null);
         }}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
+      />
+
+      <ManageOrganizationDialog
+        open={orgDialogOpen}
+        initialTab={orgDialogTab}
+        projects={projects}
+        tags={tags}
+        isLoadingProjects={projectsQuery.isLoading}
+        isLoadingTags={tagsQuery.isLoading}
+        projectsError={projectsQuery.error ? 'Could not load projects. Please try again.' : null}
+        tagsError={tagsQuery.error ? 'Could not load tags. Please try again.' : null}
+        onRetryProjects={() => void projectsQuery.mutate()}
+        onRetryTags={() => void tagsQuery.mutate()}
+        onClose={() => setOrgDialogOpen(false)}
+        onChanged={revalidateAll}
       />
 
       <ConfirmDialog

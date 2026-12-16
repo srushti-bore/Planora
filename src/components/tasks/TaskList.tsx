@@ -19,6 +19,8 @@ interface TaskListProps {
   onToggleComplete: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
+  onSelectProject?: (projectId: string) => void;
+  onSelectTag?: (tagId: string) => void;
 }
 
 export function TaskList({
@@ -34,6 +36,8 @@ export function TaskList({
   onToggleComplete,
   onEdit,
   onDelete,
+  onSelectProject,
+  onSelectTag,
 }: TaskListProps) {
   if (isLoading) {
     return (
@@ -114,6 +118,8 @@ export function TaskList({
           onToggleComplete={onToggleComplete}
           onEdit={onEdit}
           onDelete={onDelete}
+          onSelectProject={onSelectProject}
+          onSelectTag={onSelectTag}
         />
       ))}
     </ul>
