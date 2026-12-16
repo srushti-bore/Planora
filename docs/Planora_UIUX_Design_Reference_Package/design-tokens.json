@@ -1,0 +1,292 @@
+{
+  "meta": {
+    "product": "Planora",
+    "version": "1.0.0",
+    "status": "Approved visual direction reference; implementation must be checked against the supplied images",
+    "source_of_truth": [
+      "01_dashboard_atmosphere_reference.webp",
+      "02_time_of_day_palette_reference.webp",
+      "03_planora_four_period_dashboard_concept.png"
+    ]
+  },
+  "principles": {
+    "visual_identity": "A calm, time-aware sky. The visible sun, setting sun, or moon and stars are the signature visual elements.",
+    "layout": [
+      "simple",
+      "spacious",
+      "responsive",
+      "content-first",
+      "low visual noise"
+    ],
+    "must_not": [
+      "No glassmorphism",
+      "No frosted-glass panels or backdrop blur",
+      "No generic AI visual language",
+      "No green accent color",
+      "No crowded dashboard or unnecessary widgets",
+      "No replacing the visible sun/moon with a tiny emoji or icon",
+      "No heavy motion blur, laggy parallax, or decorative motion that competes with tasks"
+    ],
+    "preserve": [
+      "Keep original icon and emoji colors",
+      "Keep the four time-of-day scenes visually distinct",
+      "Keep task-management controls clear and practical"
+    ]
+  },
+  "breakpoints": {
+    "mobile": {
+      "min": 360,
+      "max": 767
+    },
+    "tablet": {
+      "min": 768,
+      "max": 1023
+    },
+    "desktop": {
+      "min": 1024,
+      "max": 1439
+    },
+    "wide": {
+      "min": 1440
+    }
+  },
+  "typography": {
+    "font_family": {
+      "sans": "Geist, Inter, ui-sans-serif, system-ui, sans-serif",
+      "display": "Geist, Inter, ui-sans-serif, system-ui, sans-serif"
+    },
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700
+    },
+    "scale_rem": {
+      "xs": 0.75,
+      "sm": 0.875,
+      "base": 1.0,
+      "lg": 1.125,
+      "xl": 1.25,
+      "2xl": 1.5,
+      "3xl": 1.875,
+      "4xl": 2.25
+    },
+    "line_height": {
+      "tight": 1.15,
+      "normal": 1.5,
+      "relaxed": 1.65
+    }
+  },
+  "spacing_px": {
+    "0": 0,
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "8": 32,
+    "10": 40,
+    "12": 48,
+    "16": 64,
+    "20": 80
+  },
+  "radii_px": {
+    "sm": 8,
+    "md": 12,
+    "lg": 18,
+    "xl": 24,
+    "pill": 999
+  },
+  "shadows": {
+    "card": "0 8px 24px rgba(32, 45, 72, 0.06)",
+    "floating": "0 12px 32px rgba(32, 45, 72, 0.10)",
+    "rule": "Use subtle, crisp shadows only; never blur the entire interface"
+  },
+  "time_periods": {
+    "morning": {
+      "local_time": "06:00\u201310:59",
+      "greeting": "Good Morning",
+      "supporting_text": "A fresh start to your day.",
+      "palette": {
+        "sky_top": "#FCE8E2",
+        "sky_mid": "#FFE9C8",
+        "horizon": "#FFF1D9",
+        "surface": "#FFF9F1",
+        "surface_alt": "#FFF0E4",
+        "text": "#422719",
+        "muted_text": "#8C6847",
+        "accent": "#E7A34B",
+        "sun": "#FFE66D",
+        "sun_glow": "#FFD98A",
+        "landscape": "#D99A83"
+      },
+      "scene": "A large, clearly visible sun emerging above the horizon; its disc must be recognisable, not represented by an emoji."
+    },
+    "afternoon": {
+      "local_time": "11:00\u201315:59",
+      "greeting": "Good Afternoon",
+      "supporting_text": "Stay focused. Keep creating.",
+      "palette": {
+        "sky_top": "#CBE8FA",
+        "sky_mid": "#E5F3FC",
+        "horizon": "#F3FAFE",
+        "surface": "#F8FCFF",
+        "surface_alt": "#EAF5FC",
+        "text": "#183653",
+        "muted_text": "#547B9C",
+        "accent": "#6EA8D8",
+        "sun": "#FFF2A6",
+        "cloud": "#FFFFFF",
+        "landscape": "#9BC5DF"
+      },
+      "scene": "A visible bright sun in a pale blue sky with a small number of soft clouds."
+    },
+    "evening": {
+      "local_time": "16:00\u201318:59",
+      "greeting": "Good Evening",
+      "supporting_text": "Slow down and recharge.",
+      "palette": {
+        "sky_top": "#E9C9DC",
+        "sky_mid": "#F5D5CE",
+        "horizon": "#FFE0C5",
+        "surface": "#FFF7F5",
+        "surface_alt": "#F8E7EB",
+        "text": "#542D36",
+        "muted_text": "#A87579",
+        "accent": "#D98C79",
+        "sun": "#FFD36A",
+        "sun_glow": "#FFB77E",
+        "landscape": "#B78BAE"
+      },
+      "scene": "A large, clearly visible sun descending toward and then below the horizon; the sunset must be visually obvious."
+    },
+    "night": {
+      "local_time": "19:00\u201305:59",
+      "greeting": "Good Night",
+      "supporting_text": "A quieter space for deeper thoughts.",
+      "palette": {
+        "sky_top": "#172342",
+        "sky_mid": "#26365E",
+        "horizon": "#465887",
+        "surface": "#F4F5FC",
+        "surface_alt": "#E9EAF8",
+        "text": "#F4F6FF",
+        "muted_text": "#C2CDE5",
+        "accent": "#9B9CEB",
+        "moon": "#FFF8E8",
+        "stars": "#FFFFFF",
+        "landscape": "#26365E"
+      },
+      "scene": "A large, unmistakable crescent moon and multiple visible stars against a deep muted navy sky."
+    }
+  },
+  "ui": {
+    "navigation": [
+      "Home",
+      "Tasks",
+      "Completed",
+      "Settings"
+    ],
+    "dashboard_blocks": [
+      "Time and greeting header",
+      "Atmospheric sky scene",
+      "Today's Tasks list",
+      "Quick Add task control",
+      "Compact Total / Pending / Completed summary"
+    ],
+    "task_fields": [
+      "title",
+      "description",
+      "priority",
+      "due date and time",
+      "completion state"
+    ],
+    "priority_colors": {
+      "high": {
+        "background": "#FCE4E4",
+        "text": "#B42318"
+      },
+      "medium": {
+        "background": "#FFF0D9",
+        "text": "#A65A00"
+      },
+      "low": {
+        "background": "#E8F0FA",
+        "text": "#315A86"
+      }
+    },
+    "surfaces": {
+      "light": {
+        "page": "#FAFBFD",
+        "card": "#FFFFFF",
+        "border": "#E7EAF0",
+        "text": "#202938",
+        "muted": "#687386"
+      },
+      "dark": {
+        "page": "#111827",
+        "card": "#1B2433",
+        "border": "#303B4D",
+        "text": "#F3F6FC",
+        "muted": "#AAB5C5"
+      }
+    },
+    "theme_behavior": "System theme is the default. Provide explicit Light and Dark overrides. The time-of-day sky scene remains tied to local time; Light/Dark changes task surfaces and text contrast without removing the sun, moon, or stars."
+  },
+  "motion": {
+    "libraries": {
+      "animation": "GSAP",
+      "smooth_scroll": "Lenis"
+    },
+    "sunrise": "Animate the large sun from below the horizon to its morning position; reveal warm sky and landscape layers with restrained opacity/position transitions.",
+    "daylight": "Keep the sun visible; clouds may drift very slowly and subtly.",
+    "sunset": "Animate the sun visibly down toward and below the horizon; transition sky colors from daylight blue to blush/peach.",
+    "night": "Fade in the crescent moon and stars; subtle star twinkle only, with no rapid flashing.",
+    "period_transition": "Use a short, calm crossfade/position transition when the local time period changes; avoid abrupt scene swaps.",
+    "ui_motion": "Small, purposeful hover/press transitions for buttons and task rows; no excessive card movement.",
+    "3d": "If a floating 3D object is used, keep it secondary, lightweight, and visually subordinate to the sun/moon; do not add unrelated AI-style orbs.",
+    "performance": [
+      "No heavy blur filters or motion blur",
+      "Avoid continuous high-cost WebGL rendering",
+      "Animate transform and opacity where possible",
+      "Pause nonessential scene animation when tab is hidden or scene is offscreen",
+      "Respect prefers-reduced-motion and provide a static scene fallback",
+      "Lenis must not break keyboard navigation, focus, or native mobile scrolling"
+    ],
+    "reduced_motion": "When prefers-reduced-motion is enabled, disable parallax, floating movement, star twinkle, and smooth-scroll interpolation; keep the correct static time-of-day scene."
+  },
+  "responsive": {
+    "mobile": [
+      "Single-column task layout",
+      "Compact or collapsible navigation",
+      "Full-width task form/dialog with safe viewport margins",
+      "Sun/moon remains clearly visible in a shorter hero scene",
+      "Touch targets at least 44px",
+      "No horizontal overflow"
+    ],
+    "tablet": [
+      "Adaptive two-column layout where content permits",
+      "Navigation may become compact",
+      "Hero scene scales without cropping the sun/moon"
+    ],
+    "desktop": [
+      "Persistent sidebar",
+      "Spacious task list and quick-add panel",
+      "Large atmospheric hero scene with clearly visible celestial object"
+    ],
+    "all_sizes": [
+      "Fluid widths and content-driven heights",
+      "CSS Grid and Flexbox",
+      "No fixed desktop canvas that overflows smaller screens",
+      "Preserve hierarchy and visual identity across breakpoints"
+    ]
+  },
+  "accessibility": {
+    "contrast": "Maintain WCAG AA contrast for text and controls over every sky scene.",
+    "keyboard": "All navigation, forms, dialogs, filters, and task actions must be keyboard operable.",
+    "focus": "Provide visible focus indicators.",
+    "motion": "Respect prefers-reduced-motion.",
+    "semantic": "Use semantic headings, labels, buttons, and form controls."
+  }
+}

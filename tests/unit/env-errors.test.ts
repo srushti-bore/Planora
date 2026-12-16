@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { getCurrentUserId, LOCAL_USER_ID } from '@/lib/current-user';
+import { parseEnv } from '@/lib/env';
+import { InternalError, ModelUnavailableError, NotFoundError, mapErrorToHttp } from '@/lib/errors';
+import { redactSensitive } from '@/lib/logger';
+import { healthRepository } from '@/repositories/health.repository';
+import { healthService } from '@/services/health.service';
+
+describe('Phase 0 Foundation unit checks (NFR-PORT-001, NFR-MAINT-001)', () => {
+  it('parses valid environment config with defaults', () => {
+    const parsed = parseEnv({
+      DATABASE_URL: 'postgresql://user:pass@localhost:5432/planora_dev',
+    });
+
+    expect(parsed.AI_PROVIDER).toBe('google');
+    expect(parsed.APP_TIMEZONE).toBe('Asia/Kolkata');
+    expect(parsed.MAX_AGENT_STEPS).toBe(8);
+    expect(parsed.MAX_HISTORY_MESSAGES).toBe(30);
+    expect(parsed.MAX_OUTPUT_TOKENS).toBe(1024);
+    expect(parsed.LOG_LEVEL).toBe('info');
+  });
+
+  it('rejects invalid DATABASE_URL and invalid timezone', () => {
+    expect(() => parseEnv({ DATABASE_URL: 'http://localhost:5432/db' })).toThrow(
+      /Invalid environment configuration/,
+    );
+    expect(() =>
+      parseEnv({
+        DATABASE_URL: 'postgresql://user:pass@localhost:5432/planora_dev',
+        APP_TIMEZONE: 'Mars/Olympus',
+      }),
+    ).toThrow(/APP_TIMEZONE/);
+  });
+
+  it('maps errors consistently without exposing internal details', () => {
+    const notFound = mapErrorToHttp(new NotFoundError('Task not found'));
+    expect(notFound.status).toBe(404);
+    expect(notFound.body).toEqual({
+      error: { code: 'NOT_FOUND', message: 'Task not found' },
+    });
+
+    const internal = mapErrorToHttp(new InternalError('SELECT * FROM secret failed'));
+    expect(internal.status).toBe(500);
+    expect(internal.body.error.message).toBe('An internal error occurred');
+
+    const modelErr = mapErrorToHttp(new ModelUnavailableError('raw upstream provider detail'));
+    expect(modelErr.status).toBe(503);
+    expect(modelErr.body.error.message).not.toContain('raw upstream');
+
+    const schema = z.object({ title: z.string().min(1) });
+    const parsed = schema.safeParse({ title: '' });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      const validation = mapErrorToHttp(parsed.error);
+      expect(validation.status).toBe(400);
+      expect(validation.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('redacts sensitive fields in log metadata', () => {
+    const clean = redactSensitive({
+      requestId: 'req-1',
+      GEMINI_API_KEY: 'secret-value',
+      nested: { password: 'pw', safe: 'ok' },
+    });
+    expect(clean).toEqual({
+      requestId: 'req-1',
+      GEMINI_API_KEY: '[REDACTED]',
+      nested: { password: '[REDACTED]', safe: 'ok' },
+    });
+  });
+
+  it('returns the local user id in v1', () => {
+    expect(getCurrentUserId()).toBe(LOCAL_USER_ID);
+  });
+
+  it('healthService reports ok when database ping succeeds and degraded when it fails', async () => {
+    const spy = vi.spyOn(healthRepository, 'ping').mockResolvedValueOnce(true);
+    const healthy = await healthService.getHealth();
+    expect(healthy.status).toBe('ok');
+    expect(healthy.database).toBe('connected');
+
+    spy.mockResolvedValueOnce(false);
+    const degraded = await healthService.getHealth();
+    expect(degraded.status).toBe('degraded');
+    expect(degraded.database).toBe('disconnected');
+
+    spy.mockRestore();
+  });
+});

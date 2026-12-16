@@ -1,0 +1,83 @@
+import type { TaskRow } from '@/db/schema';
+import { NotFoundError } from '@/lib/errors';
+import { taskRepository } from '@/repositories/task.repository';
+import type {
+  CreateTaskInput,
+  ListTasksQuery,
+  TaskDto,
+  UpdateTaskInput,
+} from '@/validation/task.schema';
+
+export function toTaskDto(row: TaskRow): TaskDto {
+  return {
+    id: row.id,
+    userId: row.userId,
+    title: row.title,
+    description: row.description ?? null,
+    completed: row.completed,
+    dueDate: row.dueDate ? row.dueDate.toISOString() : null,
+    priority: row.priority,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export const taskService = {
+  async create(userId: string, input: CreateTaskInput): Promise<TaskDto> {
+    const row = await taskRepository.create(userId, input);
+    return toTaskDto(row);
+  },
+
+  async list(userId: string, query: ListTasksQuery): Promise<TaskDto[]> {
+    const rows = await taskRepository.list(userId, query);
+    return rows.map(toTaskDto);
+  },
+
+  async getById(userId: string, id: string): Promise<TaskDto> {
+    const row = await taskRepository.findById(userId, id);
+    if (!row) {
+      throw new NotFoundError('Task not found');
+    }
+    return toTaskDto(row);
+  },
+
+  async update(userId: string, id: string, input: UpdateTaskInput): Promise<TaskDto> {
+    const updated = await taskRepository.update(userId, id, input);
+    if (!updated) {
+      throw new NotFoundError('Task not found');
+    }
+    return toTaskDto(updated);
+  },
+
+  async delete(userId: string, id: string): Promise<void> {
+    const deleted = await taskRepository.delete(userId, id);
+    if (!deleted) {
+      throw new NotFoundError('Task not found');
+    }
+  },
+
+  async complete(userId: string, id: string): Promise<TaskDto> {
+    const existing = await taskRepository.findById(userId, id);
+    if (!existing) {
+      throw new NotFoundError('Task not found');
+    }
+    if (existing.completed) {
+      return toTaskDto(existing);
+    }
+    const updated = await taskRepository.complete(userId, id);
+    if (!updated) {
+      throw new NotFoundError('Task not found');
+    }
+    return toTaskDto(updated);
+  },
+
+  async getPending(userId: string, limit?: number): Promise<TaskDto[]> {
+    const rows = await taskRepository.list(userId, {
+      status: 'pending',
+      sortBy: 'dueDate',
+      sortOrder: 'asc',
+      limit,
+    });
+    return rows.map(toTaskDto);
+  },
+};

@@ -1,0 +1,629 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import useSWR, { useSWRConfig } from 'swr';
+import { AtmosphericScene } from '@/components/ui/AtmosphericScene';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { getTimePeriod, getTimePeriodMetadata, type TimePeriod } from '@/lib/dates';
+import type { CreateTaskFormInput, TaskDto, UpdateTaskInput } from '@/validation/task.schema';
+import { QuickAddCard } from './QuickAddCard';
+import { SettingsView } from './SettingsView';
+import {
+  DEFAULT_FILTERS,
+  hasActiveFilters,
+  TaskFilters,
+  type TaskFilterState,
+} from './TaskFilters';
+import { TaskFormDialog } from './TaskFormDialog';
+import { TaskList } from './TaskList';
+import { TaskStatsCard } from './TaskStatsCard';
+import {
+  buildTasksUrl,
+  completeTaskRequest,
+  createTaskRequest,
+  deleteTaskRequest,
+  fetchTasks,
+  TaskClientError,
+  updateTaskRequest,
+} from './task-client';
+
+type NavView = 'home' | 'tasks' | 'completed' | 'settings';
+
+interface PlanoraWorkspaceProps {
+  initialPeriod: TimePeriod;
+  timeZone: string;
+  previewPeriod?: TimePeriod;
+}
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+function NavIcon({ view }: { view: NavView }) {
+  if (view === 'home') {
+    return (
+      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+        <path
+          d="M3.5 9.5 10 4l6.5 5.5v6a1 1 0 0 1-1 1h-3.5v-4.5h-4v4.5H4.5a1 1 0 0 1-1-1v-6Z"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (view === 'tasks') {
+    return (
+      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+        <rect
+          x="3.5"
+          y="3.5"
+          width="13"
+          height="13"
+          rx="2.5"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        />
+        <path d="M7 8h6M7 12h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (view === 'completed') {
+    return (
+      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+        <circle cx="10" cy="10" r="6.5" stroke="currentColor" strokeWidth="1.6" />
+        <path
+          d="m7.2 10.2 2 2 3.8-4.2"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+      <circle cx="10" cy="10" r="2.5" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+const NAV_ITEMS: Array<{ id: NavView; label: string }> = [
+  { id: 'home', label: 'Home' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'completed', label: 'Completed' },
+  { id: 'settings', label: 'Settings' },
+];
+
+export function PlanoraWorkspace({
+  initialPeriod,
+  timeZone,
+  previewPeriod,
+}: PlanoraWorkspaceProps) {
+  const [livePeriod, setLivePeriod] = useState<TimePeriod>(initialPeriod);
+  const activePeriod = previewPeriod ?? livePeriod;
+  const periodMeta = getTimePeriodMetadata(activePeriod);
+
+  const [activeView, setActiveView] = useState<NavView>('home');
+  const [filters, setFilters] = useState<TaskFilterState>(DEFAULT_FILTERS);
+  const debouncedSearch = useDebouncedValue(filters.search, 250);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskDto | null>(null);
+  const [deletingTask, setDeletingTask] = useState<TaskDto | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const quickAddInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const { mutate } = useSWRConfig();
+
+  useEffect(() => {
+    if (previewPeriod) {
+      return;
+    }
+    const syncPeriod = () => {
+      setLivePeriod(getTimePeriod(new Date(), timeZone));
+    };
+    syncPeriod();
+    const interval = window.setInterval(syncPeriod, 60_000);
+    document.addEventListener('visibilitychange', syncPeriod);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncPeriod);
+    };
+  }, [previewPeriod, timeZone]);
+
+  const allTasksUrl = buildTasksUrl({ sortBy: 'createdAt', sortOrder: 'desc' });
+  const filteredTasksUrl = useMemo(
+    () =>
+      buildTasksUrl({
+        status: filters.status,
+        priority: filters.priority || undefined,
+        search: debouncedSearch || undefined,
+        dueAfter: filters.dueAfterDate ? `${filters.dueAfterDate}T00:00:00.000Z` : undefined,
+        dueBefore: filters.dueBeforeDate ? `${filters.dueBeforeDate}T23:59:59.999Z` : undefined,
+        sortBy: filters.sortBy,
+        sortOrder: filters.sortOrder,
+      }),
+    [
+      debouncedSearch,
+      filters.dueAfterDate,
+      filters.dueBeforeDate,
+      filters.priority,
+      filters.sortBy,
+      filters.sortOrder,
+      filters.status,
+    ],
+  );
+
+  const allTasksQuery = useSWR<TaskDto[], TaskClientError>(allTasksUrl, fetchTasks);
+  const filteredTasksQuery = useSWR<TaskDto[], TaskClientError>(
+    activeView === 'tasks' ? filteredTasksUrl : null,
+    fetchTasks,
+  );
+
+  const allTasks = allTasksQuery.data ?? [];
+  const totalCount = allTasks.length;
+  const completedTasks = allTasks.filter((t) => t.completed);
+  const pendingTasks = allTasks.filter((t) => !t.completed);
+  const homeTasks = pendingTasks.length > 0 ? pendingTasks : allTasks;
+
+  const revalidateAll = async () => {
+    await mutate((key) => typeof key === 'string' && key.startsWith('/api/tasks'));
+  };
+
+  const handleCreate = async (input: CreateTaskFormInput) => {
+    setActionError(null);
+    await createTaskRequest(input);
+    await revalidateAll();
+  };
+
+  const handleUpdate = async (id: string, input: UpdateTaskInput) => {
+    setActionError(null);
+    await updateTaskRequest(id, input);
+    await revalidateAll();
+  };
+
+  const handleToggleComplete = async (task: TaskDto) => {
+    setActionError(null);
+    setPendingTaskId(task.id);
+    try {
+      if (task.completed) {
+        await updateTaskRequest(task.id, { completed: false });
+      } else {
+        await completeTaskRequest(task.id);
+      }
+      await revalidateAll();
+    } catch (err) {
+      setActionError(
+        err instanceof TaskClientError
+          ? err.message
+          : 'Could not update task status. Please try again.',
+      );
+    } finally {
+      setPendingTaskId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTask) {
+      return;
+    }
+    setDeleteError(null);
+    setIsDeleting(true);
+    try {
+      await deleteTaskRequest(deletingTask.id);
+      setDeletingTask(null);
+      await revalidateAll();
+    } catch (err) {
+      setDeleteError(
+        err instanceof TaskClientError
+          ? err.message
+          : 'Could not delete the task. Please try again.',
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleOpenSearch = () => {
+    setActiveView('tasks');
+    window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 50);
+  };
+
+  const openCreateDialog = () => {
+    setEditingTask(null);
+    setFormOpen(true);
+  };
+
+  const openEditDialog = (task: TaskDto) => {
+    setEditingTask(task);
+    setFormOpen(true);
+  };
+
+  const activeErrorMessage = (queryError: TaskClientError | undefined) =>
+    queryError ? 'Could not load your tasks. Please check your connection and try again.' : null;
+
+  return (
+    <div
+      data-period={activePeriod}
+      className="min-h-screen bg-[var(--page-bg)] text-[var(--text-color)] transition-colors duration-300"
+    >
+      <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col md:flex-row">
+        {/* Desktop & Tablet Sidebar */}
+        <aside
+          aria-label="Primary navigation"
+          className="hidden border-r border-[var(--border-color)] bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] transition-colors duration-300 md:flex md:w-[88px] md:shrink-0 md:flex-col md:items-center md:py-6 lg:w-[228px] lg:items-stretch lg:px-4"
+        >
+          <div className="mb-8 flex items-center justify-center gap-2.5 px-2 lg:justify-start">
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+              style={{
+                background:
+                  'linear-gradient(135deg, var(--celestial) 0%, var(--scene-accent) 100%)',
+              }}
+            >
+              <span className="h-3 w-3 rounded-full bg-white/80" />
+            </span>
+            <span className="hidden text-lg font-semibold tracking-tight lg:inline">Planora</span>
+          </div>
+
+          <nav className="flex w-full flex-col gap-1.5 px-2 lg:px-0">
+            {NAV_ITEMS.map((item) => {
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveView(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] px-2 py-2 text-xs font-medium transition-colors lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm ${
+                    active
+                      ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
+                      : 'text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-active-bg)]/50 hover:text-[var(--sidebar-text)]'
+                  }`}
+                >
+                  <NavIcon view={item.id} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Mobile Top Bar & Compact Nav */}
+        <header className="border-b border-[var(--border-color)] bg-[var(--sidebar-bg)] px-4 py-2.5 text-[var(--sidebar-text)] md:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="flex h-7 w-7 items-center justify-center rounded-full"
+                style={{
+                  background:
+                    'linear-gradient(135deg, var(--celestial) 0%, var(--scene-accent) 100%)',
+                }}
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-white/80" />
+              </span>
+              <span className="text-base font-semibold tracking-tight">Planora</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenSearch}
+              aria-label="Search tasks"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-color)]"
+            >
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.7" />
+                <path
+                  d="m13.2 13.2 3.3 3.3"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-4 gap-1">
+            {NAV_ITEMS.map((item) => {
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveView(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-1 py-1 text-[11px] font-medium leading-tight transition-colors ${
+                    active
+                      ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
+                      : 'text-[var(--sidebar-muted)]'
+                  }`}
+                >
+                  <NavIcon view={item.id} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </header>
+
+        {/* Main Content Canvas */}
+        <main className="relative min-w-0 flex-1 overflow-x-clip">
+          {/* Atmospheric Hero Region */}
+          <div className="relative min-h-[200px] overflow-hidden md:min-h-[245px] lg:min-h-[285px]">
+            <AtmosphericScene period={activePeriod} />
+
+            <div className="relative z-10 mx-auto flex h-full max-w-[1280px] flex-col justify-between px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-6">
+              <div className="hidden justify-end md:flex">
+                <button
+                  type="button"
+                  onClick={handleOpenSearch}
+                  aria-label="Search tasks"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border-color)] bg-[var(--card-bg)] px-3.5 text-xs font-medium text-[var(--text-color)] shadow-[var(--shadow-card)] hover:bg-[var(--card-alt-bg)]"
+                >
+                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
+                    <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.7" />
+                    <path
+                      d="m13.2 13.2 3.3 3.3"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span>Search tasks</span>
+                </button>
+              </div>
+
+              <div className="max-w-[66%] pt-2 sm:max-w-[58%] md:pt-4">
+                <p
+                  className="text-xs font-medium tracking-wide sm:text-sm"
+                  style={{ color: 'var(--scene-muted)' }}
+                >
+                  {periodMeta.rangeLabel} | {periodMeta.label}
+                </p>
+                <h1
+                  className="mt-1 flex items-center gap-2 text-xl font-bold tracking-tight sm:text-3xl lg:text-4xl"
+                  style={{ color: 'var(--scene-text)' }}
+                >
+                  <span>{periodMeta.greeting}</span>
+                  <span aria-hidden="true">{periodMeta.emoji}</span>
+                </h1>
+                <p className="mt-1.5 text-xs sm:text-base" style={{ color: 'var(--scene-muted)' }}>
+                  {periodMeta.supportingText}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Lower Workspace Region */}
+          <div className="relative z-10 mx-auto -mt-6 max-w-[1280px] px-4 pb-12 sm:px-6 lg:-mt-8 lg:px-10">
+            {actionError ? (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--overdue-border)] bg-[var(--overdue-bg)] px-4 py-3 text-sm text-[var(--overdue-fg)]"
+              >
+                <span>{actionError}</span>
+                <button
+                  type="button"
+                  onClick={() => setActionError(null)}
+                  className="cursor-pointer text-xs font-semibold underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
+            {activeView === 'home' ? (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+                <div className="order-1 lg:order-2 flex flex-col gap-5">
+                  <QuickAddCard
+                    timeZone={timeZone}
+                    inputRef={quickAddInputRef}
+                    onQuickCreate={handleCreate}
+                  />
+                  <div className="hidden lg:block">
+                    <TaskStatsCard
+                      total={totalCount}
+                      pending={pendingTasks.length}
+                      completed={completedTasks.length}
+                      isLoading={allTasksQuery.isLoading}
+                    />
+                  </div>
+                </div>
+
+                <section
+                  aria-labelledby="todays-tasks-heading"
+                  className="order-2 lg:order-1 rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                >
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-2.5">
+                      <h2
+                        id="todays-tasks-heading"
+                        className="text-lg font-semibold text-[var(--text-color)]"
+                      >
+                        Today&apos;s Tasks
+                      </h2>
+                      <span className="text-xs font-medium text-[var(--muted-color)]">
+                        {homeTasks.length} {homeTasks.length === 1 ? 'task' : 'tasks'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Button variant="ghost" size="sm" onClick={() => setActiveView('tasks')}>
+                        View all
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={openCreateDialog}>
+                        + New Task
+                      </Button>
+                    </div>
+                  </div>
+
+                  <TaskList
+                    tasks={homeTasks}
+                    timeZone={timeZone}
+                    isLoading={allTasksQuery.isLoading}
+                    errorMessage={activeErrorMessage(allTasksQuery.error)}
+                    pendingTaskId={pendingTaskId}
+                    emptyVariant="home"
+                    onRetry={() => void allTasksQuery.mutate()}
+                    onCreateRequest={() => quickAddInputRef.current?.focus()}
+                    onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onEdit={openEditDialog}
+                    onDelete={(task) => {
+                      setDeleteError(null);
+                      setDeletingTask(task);
+                    }}
+                  />
+                </section>
+
+                <div className="order-3 lg:hidden">
+                  <TaskStatsCard
+                    total={totalCount}
+                    pending={pendingTasks.length}
+                    completed={completedTasks.length}
+                    isLoading={allTasksQuery.isLoading}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {activeView === 'tasks' ? (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-semibold text-[var(--text-color)]">All Tasks</h2>
+                    <p className="text-xs text-[var(--muted-color)]">
+                      Filter, search, sort, and manage your tasks.
+                    </p>
+                  </div>
+                  <Button onClick={openCreateDialog}>+ New Task</Button>
+                </div>
+
+                <TaskFilters
+                  filters={filters}
+                  searchInputRef={searchInputRef}
+                  onChange={setFilters}
+                  onReset={() => setFilters(DEFAULT_FILTERS)}
+                />
+
+                <section
+                  aria-label="Filtered tasks"
+                  className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)]"
+                >
+                  <TaskList
+                    tasks={filteredTasksQuery.data ?? []}
+                    timeZone={timeZone}
+                    isLoading={filteredTasksQuery.isLoading}
+                    errorMessage={activeErrorMessage(filteredTasksQuery.error)}
+                    pendingTaskId={pendingTaskId}
+                    emptyVariant={hasActiveFilters(filters) ? 'tasks-filtered' : 'tasks-empty'}
+                    onRetry={() => void filteredTasksQuery.mutate()}
+                    onClearFilters={() => setFilters(DEFAULT_FILTERS)}
+                    onCreateRequest={openCreateDialog}
+                    onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onEdit={openEditDialog}
+                    onDelete={(task) => {
+                      setDeleteError(null);
+                      setDeletingTask(task);
+                    }}
+                  />
+                </section>
+              </div>
+            ) : null}
+
+            {activeView === 'completed' ? (
+              <section
+                aria-labelledby="completed-heading"
+                className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+              >
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div>
+                    <h2
+                      id="completed-heading"
+                      className="text-lg font-semibold text-[var(--text-color)]"
+                    >
+                      Completed Tasks
+                    </h2>
+                    <p className="text-xs text-[var(--muted-color)]">
+                      {completedTasks.length} completed
+                    </p>
+                  </div>
+                </div>
+
+                <TaskList
+                  tasks={completedTasks}
+                  timeZone={timeZone}
+                  isLoading={allTasksQuery.isLoading}
+                  errorMessage={activeErrorMessage(allTasksQuery.error)}
+                  pendingTaskId={pendingTaskId}
+                  emptyVariant="completed"
+                  onRetry={() => void allTasksQuery.mutate()}
+                  onToggleComplete={(task) => void handleToggleComplete(task)}
+                  onEdit={openEditDialog}
+                  onDelete={(task) => {
+                    setDeleteError(null);
+                    setDeletingTask(task);
+                  }}
+                />
+              </section>
+            ) : null}
+
+            {activeView === 'settings' ? (
+              <SettingsView timeZone={timeZone} activePeriod={activePeriod} />
+            ) : null}
+          </div>
+        </main>
+      </div>
+
+      <TaskFormDialog
+        open={formOpen}
+        task={editingTask}
+        timeZone={timeZone}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingTask(null);
+        }}
+        onCreate={handleCreate}
+        onUpdate={handleUpdate}
+      />
+
+      <ConfirmDialog
+        open={deletingTask !== null}
+        title="Delete task?"
+        description={
+          deletingTask
+            ? `Are you sure you want to permanently delete "${deletingTask.title}"? This action cannot be undone.`
+            : ''
+        }
+        isBusy={isDeleting}
+        errorMessage={deleteError}
+        onCancel={() => {
+          setDeletingTask(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+    </div>
+  );
+}

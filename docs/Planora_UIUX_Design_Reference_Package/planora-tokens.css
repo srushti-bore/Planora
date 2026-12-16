@@ -1,0 +1,55 @@
+/* Planora UI tokens — generated from design-tokens.json */
+:root {
+  color-scheme: light dark;
+  --font-sans: Geist, Inter, ui-sans-serif, system-ui, sans-serif;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --space-12: 48px; --space-16: 64px; --space-20: 80px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 18px;
+  --radius-xl: 24px; --radius-pill: 999px;
+  --shadow-card: 0 8px 24px rgba(32, 45, 72, .06);
+  --shadow-floating: 0 12px 32px rgba(32, 45, 72, .10);
+  --priority-high-bg: #FCE4E4; --priority-high-fg: #B42318;
+  --priority-medium-bg: #FFF0D9; --priority-medium-fg: #A65A00;
+  --priority-low-bg: #E8F0FA; --priority-low-fg: #315A86;
+}
+[data-period="morning"] {
+  --sky-top:#FCE8E2; --sky-mid:#FFE9C8; --sky-horizon:#FFF1D9;
+  --scene-surface:#FFF9F1; --scene-surface-alt:#FFF0E4;
+  --scene-text:#422719; --scene-muted:#8C6847; --scene-accent:#E7A34B;
+  --celestial:#FFE66D; --celestial-glow:#FFD98A; --landscape:#D99A83;
+}
+[data-period="afternoon"] {
+  --sky-top:#CBE8FA; --sky-mid:#E5F3FC; --sky-horizon:#F3FAFE;
+  --scene-surface:#F8FCFF; --scene-surface-alt:#EAF5FC;
+  --scene-text:#183653; --scene-muted:#547B9C; --scene-accent:#6EA8D8;
+  --celestial:#FFF2A6; --cloud:#FFFFFF; --landscape:#9BC5DF;
+}
+[data-period="evening"] {
+  --sky-top:#E9C9DC; --sky-mid:#F5D5CE; --sky-horizon:#FFE0C5;
+  --scene-surface:#FFF7F5; --scene-surface-alt:#F8E7EB;
+  --scene-text:#542D36; --scene-muted:#A87579; --scene-accent:#D98C79;
+  --celestial:#FFD36A; --celestial-glow:#FFB77E; --landscape:#B78BAE;
+}
+[data-period="night"] {
+  --sky-top:#172342; --sky-mid:#26365E; --sky-horizon:#465887;
+  --scene-surface:#F4F5FC; --scene-surface-alt:#E9EAF8;
+  --scene-text:#F4F6FF; --scene-muted:#C2CDE5; --scene-accent:#9B9CEB;
+  --celestial:#FFF8E8; --stars:#FFFFFF; --landscape:#26365E;
+}
+[data-theme="light"] {
+  --page-bg:#FAFBFD; --card-bg:#FFFFFF; --border-color:#E7EAF0;
+  --text-color:#202938; --muted-color:#687386;
+}
+[data-theme="dark"] {
+  --page-bg:#111827; --card-bg:#1B2433; --border-color:#303B4D;
+  --text-color:#F3F6FC; --muted-color:#AAB5C5;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

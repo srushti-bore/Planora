@@ -1,0 +1,12 @@
+{
+  "package": "Planora UI/UX Design Reference Package",
+  "files": [
+    "README.md",
+    "design-tokens.json",
+    "planora-tokens.css",
+    "ANTIGRAVITY_IMPLEMENTATION_BRIEF.md",
+    "reference-images/01_dashboard_atmosphere_reference.webp",
+    "reference-images/02_time_of_day_palette_reference.webp",
+    "reference-images/03_planora_four_period_dashboard_concept.png"
+  ]
+}

@@ -1,0 +1,157 @@
+@import 'tailwindcss';
+
+/* Planora UI tokens — integrated from docs/Planora_UIUX_Design_Reference_Package/planora-tokens.css */
+:root {
+  color-scheme: light dark;
+  --font-sans: Geist, Inter, ui-sans-serif, system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+  --shadow-card: 0 8px 24px rgba(32, 45, 72, 0.06);
+  --shadow-floating: 0 12px 32px rgba(32, 45, 72, 0.1);
+  --priority-high-bg: #fce4e4;
+  --priority-high-fg: #b42318;
+  --priority-medium-bg: #fff0d9;
+  --priority-medium-fg: #a65a00;
+  --priority-low-bg: #e8f0fa;
+  --priority-low-fg: #315a86;
+  --overdue-bg: #fce4e4;
+  --overdue-fg: #b42318;
+  --overdue-border: #f3c4c4;
+  --focus-ring: #315a86;
+}
+
+[data-period='morning'] {
+  --sky-top: #fce8e2;
+  --sky-mid: #ffe9c8;
+  --sky-horizon: #fff1d9;
+  --scene-surface: #fff9f1;
+  --scene-surface-alt: #fff0e4;
+  --scene-text: #422719;
+  --scene-muted: #8c6847;
+  --scene-accent: #e7a34b;
+  --celestial: #ffe66d;
+  --celestial-glow: #ffd98a;
+  --landscape: #d99a83;
+}
+
+[data-period='afternoon'] {
+  --sky-top: #cbe8fa;
+  --sky-mid: #e5f3fc;
+  --sky-horizon: #f3fafe;
+  --scene-surface: #f8fcff;
+  --scene-surface-alt: #eaf5fc;
+  --scene-text: #183653;
+  --scene-muted: #547b9c;
+  --scene-accent: #6ea8d8;
+  --celestial: #fff2a6;
+  --cloud: #ffffff;
+  --landscape: #9bc5df;
+}
+
+[data-period='evening'] {
+  --sky-top: #e9c9dc;
+  --sky-mid: #f5d5ce;
+  --sky-horizon: #ffe0c5;
+  --scene-surface: #fff7f5;
+  --scene-surface-alt: #f8e7eb;
+  --scene-text: #542d36;
+  --scene-muted: #a87579;
+  --scene-accent: #d98c79;
+  --celestial: #ffd36a;
+  --celestial-glow: #ffb77e;
+  --landscape: #b78bae;
+}
+
+[data-period='night'] {
+  --sky-top: #172342;
+  --sky-mid: #26365e;
+  --sky-horizon: #465887;
+  --scene-surface: #1e2b4d;
+  --scene-surface-alt: #28375f;
+  --scene-text: #f4f6ff;
+  --scene-muted: #c2cde5;
+  --scene-accent: #9b9ceb;
+  --celestial: #fff8e8;
+  --stars: #ffffff;
+  --landscape: #26365e;
+}
+
+[data-theme='light'] {
+  --page-bg: #fafbfd;
+  --card-bg: #ffffff;
+  --card-alt-bg: #f4f6fa;
+  --border-color: #e7eaf0;
+  --text-color: #202938;
+  --muted-color: #687386;
+  --sidebar-bg: #ffffff;
+  --sidebar-text: #202938;
+  --sidebar-muted: #5b6678;
+  --sidebar-active-bg: #eaf1fa;
+  --sidebar-active-fg: #183653;
+  --input-bg: #fafbfd;
+  --focus-ring: #315a86;
+}
+
+[data-period='night'][data-theme='light'] {
+  --card-bg: #f4f5fc;
+  --card-alt-bg: #e9eaf8;
+  --sidebar-bg: #1b2747;
+  --sidebar-text: #f4f6ff;
+  --sidebar-muted: #c2cde5;
+  --sidebar-active-bg: #2c3c68;
+  --sidebar-active-fg: #ffffff;
+}
+
+[data-theme='dark'] {
+  --page-bg: #111827;
+  --card-bg: #1b2433;
+  --card-alt-bg: #232f42;
+  --border-color: #303b4d;
+  --text-color: #f3f6fc;
+  --muted-color: #aab5c5;
+  --sidebar-bg: #161f2e;
+  --sidebar-text: #f3f6fc;
+  --sidebar-muted: #aab5c5;
+  --sidebar-active-bg: #28354b;
+  --sidebar-active-fg: #f3f6fc;
+  --input-bg: #141c29;
+  --focus-ring: #9b9ceb;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--page-bg, #fafbfd);
+  color: var(--text-color, #202938);
+  overflow-x: clip;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
