@@ -20,6 +20,10 @@ Track progress in [`docs/PHASES.md`](docs/PHASES.md). Use the current approved p
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, folder structure, data model, flows |
 | [`docs/PHASES.md`](docs/PHASES.md) | Build order with checklists |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Threats and controls |
+| [`docs/API.md`](docs/API.md) | REST endpoint reference |
+| [`docs/PROCESS.md`](docs/PROCESS.md) | Development, testing, and release workflow |
+| [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) | Tracked gaps, deferred tests, and pending specs |
+| [`docs/REPO_MEMORY.md`](docs/REPO_MEMORY.md) | Session log, decisions, and verified repo state |
 
 ## Prerequisites
 

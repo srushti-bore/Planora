@@ -1,0 +1,68 @@
+# Planora Repository Memory
+
+Persistent engineering log of implemented work, verified state, design decisions, and operational context for future sessions in `D:\Planora`.
+
+**Last Updated:** 2026-12-16  
+**Active Phase Completed:** Phase 0 (Foundation) and Phase 1 (Classic CRUD + Atmospheric UI/UX)  
+**Next Eligible Phase:** Phase 2 (Model integration) — or optional Phase 1B extensions — pending Product Owner plan approval.
+
+---
+
+## 1. Chronological Record of Work Completed (2026-12-16)
+
+### A. Deep Repository & Specification Analysis
+- Audited all baseline documents: [AGENTS.md](../AGENTS.md), [README.md](../README.md), [.env.example](../.env.example), [DOCUMENTATION_BASELINE.md](DOCUMENTATION_BASELINE.md), [SRS.md](SRS.md) (v1.2), [ARCHITECTURE.md](ARCHITECTURE.md), [PHASES.md](PHASES.md), and [SECURITY.md](SECURITY.md).
+- Identified pre-implementation spec gaps and recorded them in [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md) (including SRS v1.2 multi-model/fallback/budget additions and Option A vs. SRS §9.1 naming).
+
+### B. Local PostgreSQL 18.4 Setup
+- Verified native `postgresql-x64-18` service running on `localhost:5432` (`psql (PostgreSQL) 18.4`).
+- User created `planora_dev` (development) and `planora_test` (integration testing) databases and configured runtime `.env` without exposing secrets.
+
+### C. Phase 0 — Foundation
+- **Tooling & Dependencies:** Initialized Next.js `16.5.2`, React `19.3.1`, TypeScript `5.9.3` (strict + `noUncheckedIndexedAccess`), Tailwind CSS `4.3.5`, Drizzle ORM `0.45.4`, `pg` `8.23.1`, Zod `4.6.7`, ESLint `9.39.5` (with `no-restricted-imports` layer boundary rules in [eslint.config.mjs](../eslint.config.mjs)), Prettier `3.10.3`, Vitest `5.1.2`, Drizzle Kit `0.31.11`.
+- **Standardized Naming (Option A):** Adopted `src/db/client.ts`, `src/db/schema.ts`, `src/lib/http.ts`, `src/lib/dates.ts`, and `drizzle/` per [ARCHITECTURE.md](ARCHITECTURE.md) §4 and [PHASES.md](PHASES.md).
+- **Core Modules:** Built [env.ts](../src/lib/env.ts), [errors.ts](../src/lib/errors.ts), [logger.ts](../src/lib/logger.ts) (with sensitive key redaction), [http.ts](../src/lib/http.ts) (`handleRoute`), [current-user.ts](../src/lib/current-user.ts) (`'local-user'`), [dates.ts](../src/lib/dates.ts), [instrumentation.ts](../src/instrumentation.ts), [schema.ts](../src/db/schema.ts) (`tasks` table + indexes), [client.ts](../src/db/client.ts), and `GET /api/health` (`health.repository.ts` -> `health.service.ts` -> `app/api/health/route.ts`).
+- **Migrations & Tests:** Generated [0000_icy_slipstream.sql](../drizzle/0000_icy_slipstream.sql) and applied to both `planora_dev` and `planora_test`. Configured Vitest projects (`unit`, `agent`, `integration`, `live`) in [vitest.config.mts](../vitest.config.mts).
+
+### D. Phase 1 UI/UX Design Integration & Planning
+- Inspected [Planora_UIUX_Design_Reference_Package](Planora_UIUX_Design_Reference_Package/README.md) (`design-tokens.json`, `planora-tokens.css`, `ANTIGRAVITY_IMPLEMENTATION_BRIEF.md`, `02_time_of_day_palette_reference.webp`, `03_planora_four_period_dashboard_concept.png`).
+- Documented that `01_dashboard_atmosphere_reference.webp` (listed in `MANIFEST.json`) is missing from `reference-images/` and no reference ZIP exists in `D:\Planora`.
+- Saved the integration prompt to [prompt/phase1-uiux-design-integration-prompt.md](../prompt/phase1-uiux-design-integration-prompt.md) and produced the audited [PHASE1_FINAL_IMPLEMENTATION_PLAN.md](PHASE1_FINAL_IMPLEMENTATION_PLAN.md).
+
+### E. Phase 1 — Classic CRUD & Atmospheric UI Implementation
+- **Dependencies:** Installed `swr@2.5.1`, `gsap@3.15.1`, `lenis@1.3.30`. Deferred React DOM test packages (`@testing-library/react`, `@testing-library/jest-dom`, `jsdom`) to Phase 4.
+- **Backend:**
+  - Extended [dates.ts](../src/lib/dates.ts) with `getTimePeriod`, `getTimePeriodMetadata`, `isTaskOverdue`, and `APP_TIMEZONE` datetime-local helpers.
+  - Added shared `parseJsonBody()` in [http.ts](../src/lib/http.ts).
+  - Implemented [task.schema.ts](../src/validation/task.schema.ts), [task.repository.ts](../src/repositories/task.repository.ts) (`user_id`-scoped), [task.service.ts](../src/services/task.service.ts) (idempotent `complete`, `NotFoundError` mapping), and routes `/api/tasks`, `/api/tasks/[id]`, `/api/tasks/[id]/complete`.
+- **Frontend & Motion:**
+  - Integrated `planora-tokens.css` tokens, `[data-period]`, `[data-theme]`, and `prefers-reduced-motion` rules in [globals.css](../src/app/globals.css) and non-flashing init script + providers in [layout.tsx](../src/app/layout.tsx), [ThemeProvider.tsx](../src/components/ui/ThemeProvider.tsx) (`useSyncExternalStore`), and [SmoothScrollProvider.tsx](../src/components/ui/SmoothScrollProvider.tsx) (Lenis).
+  - Built 4-period layered SVG [AtmosphericScene.tsx](../src/components/ui/AtmosphericScene.tsx) + GSAP timelines in [use-scene-animations.ts](../src/components/ui/use-scene-animations.ts) (with `visibilitychange`/offscreen pause and `prefers-reduced-motion` fallback).
+  - Built accessible UI primitives ([Button.tsx](../src/components/ui/Button.tsx), [ModalDialog.tsx](../src/components/ui/ModalDialog.tsx), [ConfirmDialog.tsx](../src/components/ui/ConfirmDialog.tsx)) and Classic task workspace ([PlanoraWorkspace.tsx](../src/components/tasks/PlanoraWorkspace.tsx), [QuickAddCard.tsx](../src/components/tasks/QuickAddCard.tsx), [TaskStatsCard.tsx](../src/components/tasks/TaskStatsCard.tsx), [TaskFilters.tsx](../src/components/tasks/TaskFilters.tsx), [TaskList.tsx](../src/components/tasks/TaskList.tsx), [TaskItem.tsx](../src/components/tasks/TaskItem.tsx), [TaskFormDialog.tsx](../src/components/tasks/TaskFormDialog.tsx), [SettingsView.tsx](../src/components/tasks/SettingsView.tsx), [task-client.ts](../src/components/tasks/task-client.ts)), wired in [page.tsx](../src/app/page.tsx) with non-production `?previewPeriod=` support, plus [icon.svg](../src/app/icon.svg).
+- **Live Browser Debugging & Fixes:**
+  - Caught and fixed `1024px` priority badge overlap in `TaskItem.tsx` (`flex-wrap xl:flex-nowrap` + `overflow-hidden`).
+  - Caught and fixed `360px` mobile horizontal overflow in `QuickAddCard.tsx` (`min-w-0 w-full` input) and stacked 4-tab mobile nav in `PlanoraWorkspace.tsx`.
+  - Refactored `AtmosphericScene.tsx` so the sun and crescent moon render in a dedicated responsive right-aligned SVG layer behind the horizon hills, staying 100% visible at `360px`–`1440px`.
+  - Verified full CRUD lifecycle, filtering, search, `System`/`Light`/`Dark` themes, and all 4 periods in a clean isolated Chrome context (`0` console/network errors), cleaning up all test tasks afterward.
+- **Documentation & Git:**
+  - Created [API.md](API.md), ticked Phase 0 & Phase 1 in [PHASES.md](PHASES.md), updated versions in [README.md](../README.md), committed `90` files in `96234ac` on `main`, and pushed to `origin/main`.
+
+---
+
+## 2. Locked Decisions & Constraints for Future Phases
+
+- **Option A File Convention:** `src/db/client.ts`, `src/db/schema.ts`, `src/lib/http.ts`, `src/lib/dates.ts`, `drizzle/`.
+- **Time-Period Display vs. Logic:** Displayed ranges are `06:00 – 11:00`, `11:00 – 16:00`, `16:00 – 19:00`, `19:00 – 06:00`; underlying `APP_TIMEZONE` logic uses `[6,11)`, `[11,16)`, `[16,19)`, `[19,24) ∪ [0,6)`.
+- **Theme Behavior:** `System` is default; `Light` and `Dark` adapt task/app surfaces while keeping the time-of-day sky (Night always stays midnight blue). `SRS.md` `D-040` remains `Pending` formal sign-off.
+- **Strict Visual Rules:** No glassmorphism/`backdrop-blur`, no green accents, no corner botanicals, no unrequested notification bells/avatars/AI widgets, preserve original emoji colors.
+- **Environment Rule:** `AI_PROVIDER=google` is enforced in `src/lib/env.ts`. Never read or modify `.env*`.
+
+---
+
+## 3. Verified Baseline Snapshot (Last Run)
+
+- `npm.cmd run lint`: PASS (0 errors)
+- `npm.cmd run typecheck`: PASS (0 errors)
+- `npm.cmd run test`: PASS (4 files, 21/21 unit tests)
+- `npm.cmd run test:integration`: PASS (3 files, 5/5 integration tests against `planora_test`)
+- `npm.cmd run build`: PASS (`next build` Turbopack)
