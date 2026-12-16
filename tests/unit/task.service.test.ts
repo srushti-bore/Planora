@@ -16,6 +16,7 @@ function makeTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
     priority: 'MEDIUM',
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
     ...overrides,
   };
 }
@@ -82,11 +83,19 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it('deletes a task or throws NotFoundError when missing (FR-TASK-005)', async () => {
-    vi.spyOn(taskRepository, 'delete').mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  it('soft-deletes a task or throws NotFoundError when missing (FR-TASK-005, FR-EXT-005)', async () => {
+    const now = new Date('2026-12-16T10:00:00.000Z');
+    const deleted = makeTaskRow({ deletedAt: now });
+    const spy = vi
+      .spyOn(taskRepository, 'softDelete')
+      .mockResolvedValueOnce(deleted)
+      .mockResolvedValueOnce(null);
 
-    await expect(taskService.delete('local-user', 'task-1')).resolves.toBeUndefined();
-    await expect(taskService.delete('other-user', 'task-1')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(taskService.delete('local-user', 'task-1', now)).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalledWith('local-user', 'task-1', now);
+    await expect(taskService.delete('other-user', 'task-1', now)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
   it('completes a pending task and remains idempotent when already completed (FR-TASK-006)', async () => {
@@ -126,5 +135,64 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010)', () => {
       limit: 5,
     });
     expect(result).toHaveLength(1);
+  });
+
+  it('lists trashed tasks with expiration metadata using the 30-day cutoff (FR-EXT-005, D-049)', async () => {
+    const now = new Date('2026-12-16T12:00:00.000Z');
+    const deletedAt = new Date('2026-12-10T12:00:00.000Z');
+    const trashed = makeTaskRow({ deletedAt });
+    const listTrashSpy = vi.spyOn(taskRepository, 'listTrash').mockResolvedValueOnce([trashed]);
+
+    const result = await taskService.listTrash('local-user', { limit: 25 }, now);
+
+    expect(listTrashSpy).toHaveBeenCalledWith(
+      'local-user',
+      new Date('2026-11-16T12:00:00.000Z'),
+      25,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]?.deletedAt).toBe('2026-12-10T12:00:00.000Z');
+    expect(result[0]?.expiresAt).toBe('2027-01-09T12:00:00.000Z');
+    expect(result[0]?.daysRemaining).toBe(24);
+  });
+
+  it('restores an eligible trashed task or throws NotFoundError when missing/expired (FR-EXT-005)', async () => {
+    const now = new Date('2026-12-16T12:00:00.000Z');
+    const restored = makeTaskRow({ deletedAt: null, updatedAt: now });
+    const restoreSpy = vi
+      .spyOn(taskRepository, 'restore')
+      .mockResolvedValueOnce(restored)
+      .mockResolvedValueOnce(null);
+
+    const dto = await taskService.restore('local-user', restored.id, now);
+    expect(restoreSpy).toHaveBeenCalledWith(
+      'local-user',
+      restored.id,
+      new Date('2026-11-16T12:00:00.000Z'),
+      now,
+    );
+    expect(dto.id).toBe(restored.id);
+
+    await expect(taskService.restore('other-user', restored.id, now)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it('permanently deletes a single trashed task or throws NotFoundError when missing/active (FR-EXT-005)', async () => {
+    const now = new Date('2026-12-16T12:00:00.000Z');
+    const hardDeleteSpy = vi
+      .spyOn(taskRepository, 'hardDelete')
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+
+    await expect(taskService.permanentDelete('local-user', 'task-1', now)).resolves.toBeUndefined();
+    expect(hardDeleteSpy).toHaveBeenCalledWith(
+      'local-user',
+      'task-1',
+      new Date('2026-11-16T12:00:00.000Z'),
+    );
+    await expect(
+      taskService.permanentDelete('local-user', 'active-task', now),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 });

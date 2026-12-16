@@ -21,12 +21,14 @@ export const tasks = pgTable(
     completed: boolean('completed').notNull().default(false),
     dueDate: timestamp('due_date', { withTimezone: true }),
     priority: taskPriorityEnum('priority').notNull().default('MEDIUM'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index('tasks_user_completed_idx').on(table.userId, table.completed),
-    index('tasks_user_due_date_idx').on(table.userId, table.dueDate),
+    index('tasks_user_active_completed_idx').on(table.userId, table.deletedAt, table.completed),
+    index('tasks_user_active_due_idx').on(table.userId, table.deletedAt, table.dueDate),
+    index('tasks_user_deleted_at_idx').on(table.userId, table.deletedAt),
   ],
 );
 

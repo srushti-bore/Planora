@@ -48,6 +48,30 @@ export function nowUtc(): Date {
   return new Date();
 }
 
+export const TRASH_RETENTION_DAYS = 30;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * MS_PER_DAY;
+
+export function getTrashCutoffDate(now: Date = new Date()): Date {
+  return new Date(now.getTime() - TRASH_RETENTION_MS);
+}
+
+export function getTrashExpiresAt(deletedAt: Date): Date {
+  return new Date(deletedAt.getTime() + TRASH_RETENTION_MS);
+}
+
+export function isWithinTrashRetention(deletedAt: Date, now: Date = new Date()): boolean {
+  return deletedAt.getTime() > getTrashCutoffDate(now).getTime();
+}
+
+export function getTrashDaysRemaining(deletedAt: Date, now: Date = new Date()): number {
+  const remainingMs = getTrashExpiresAt(deletedAt).getTime() - now.getTime();
+  if (remainingMs <= 0) {
+    return 0;
+  }
+  return Math.ceil(remainingMs / MS_PER_DAY);
+}
+
 export function formatDateInTimeZone(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-IN', {
     timeZone,

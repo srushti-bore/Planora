@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  TRASH_RETENTION_DAYS,
   formatTaskDueDateTime,
   formatTaskDueTime,
   fromDateTimeLocalInput,
   getTimePeriod,
   getTimePeriodMetadata,
+  getTrashCutoffDate,
+  getTrashDaysRemaining,
+  getTrashExpiresAt,
   isTaskOverdue,
+  isWithinTrashRetention,
   toDateTimeLocalInput,
 } from '@/lib/dates';
 
@@ -52,5 +57,26 @@ describe('Time-period and date helpers (Phase 1 UI/UX, FR-UI-004)', () => {
     expect(fromDateTimeLocalInput('', 'Asia/Kolkata')).toBeNull();
     expect(formatTaskDueTime(iso, 'Asia/Kolkata')).toContain('5:00');
     expect(formatTaskDueDateTime(iso, 'Asia/Kolkata')).toContain('Dec');
+  });
+
+  it('calculates 30-day trash retention cutoff, expiry, and boundaries accurately (FR-EXT-005, D-049)', () => {
+    expect(TRASH_RETENTION_DAYS).toBe(30);
+    const now = new Date('2026-12-16T12:00:00.000Z');
+    const cutoff = getTrashCutoffDate(now);
+    expect(cutoff.toISOString()).toBe('2026-11-16T12:00:00.000Z');
+
+    // Exactly at cutoff (30.0 days ago) -> expired (not strictly greater than cutoff)
+    expect(isWithinTrashRetention(cutoff, now)).toBe(false);
+    expect(getTrashDaysRemaining(cutoff, now)).toBe(0);
+
+    // 1 millisecond inside retention window -> eligible, rounds up to 1 day remaining
+    const justInside = new Date(cutoff.getTime() + 1);
+    expect(isWithinTrashRetention(justInside, now)).toBe(true);
+    expect(getTrashDaysRemaining(justInside, now)).toBe(1);
+
+    // Deleted 2.5 days ago -> 28 days remaining (ceil of 27.5)
+    const deletedRecent = new Date(now.getTime() - 2.5 * 24 * 60 * 60 * 1000);
+    expect(getTrashExpiresAt(deletedRecent).toISOString()).toBe('2027-01-13T00:00:00.000Z');
+    expect(getTrashDaysRemaining(deletedRecent, now)).toBe(28);
   });
 });

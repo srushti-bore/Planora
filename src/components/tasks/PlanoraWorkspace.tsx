@@ -5,8 +5,14 @@ import useSWR, { useSWRConfig } from 'swr';
 import { AtmosphericScene } from '@/components/ui/AtmosphericScene';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { UndoToast } from '@/components/ui/UndoToast';
 import { getTimePeriod, getTimePeriodMetadata, type TimePeriod } from '@/lib/dates';
-import type { CreateTaskFormInput, TaskDto, UpdateTaskInput } from '@/validation/task.schema';
+import type {
+  CreateTaskFormInput,
+  TaskDto,
+  TrashedTaskDto,
+  UpdateTaskInput,
+} from '@/validation/task.schema';
 import { QuickAddCard } from './QuickAddCard';
 import { SettingsView } from './SettingsView';
 import {
@@ -18,17 +24,22 @@ import {
 import { TaskFormDialog } from './TaskFormDialog';
 import { TaskList } from './TaskList';
 import { TaskStatsCard } from './TaskStatsCard';
+import { TrashView } from './TrashView';
 import {
   buildTasksUrl,
   completeTaskRequest,
   createTaskRequest,
   deleteTaskRequest,
   fetchTasks,
+  fetchTrash,
+  permanentDeleteTaskRequest,
+  restoreTaskRequest,
   TaskClientError,
+  TRASH_URL,
   updateTaskRequest,
 } from './task-client';
 
-type NavView = 'home' | 'tasks' | 'completed' | 'settings';
+type NavView = 'home' | 'tasks' | 'completed' | 'trash' | 'settings';
 
 interface PlanoraWorkspaceProps {
   initialPeriod: TimePeriod;
@@ -88,6 +99,19 @@ function NavIcon({ view }: { view: NavView }) {
       </svg>
     );
   }
+  if (view === 'trash') {
+    return (
+      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+        <path
+          d="M4.5 6h11M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6m-6.5 0 .6 9.2a1.2 1.2 0 0 0 1.2 1.1h4.4a1.2 1.2 0 0 0 1.2-1.1L14.5 6"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
       <circle cx="10" cy="10" r="2.5" stroke="currentColor" strokeWidth="1.6" />
@@ -105,6 +129,7 @@ const NAV_ITEMS: Array<{ id: NavView; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'completed', label: 'Completed' },
+  { id: 'trash', label: 'Trash' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -124,10 +149,13 @@ export function PlanoraWorkspace({
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskDto | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskDto | null>(null);
+  const [permanentDeletingTask, setPermanentDeletingTask] = useState<TrashedTaskDto | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [undoTask, setUndoTask] = useState<TaskDto | null>(null);
+  const [isUndoing, setIsUndoing] = useState(false);
 
   const quickAddInputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -177,6 +205,20 @@ export function PlanoraWorkspace({
     activeView === 'tasks' ? filteredTasksUrl : null,
     fetchTasks,
   );
+  const trashQuery = useSWR<TrashedTaskDto[], TaskClientError>(
+    activeView === 'trash' ? TRASH_URL : null,
+    fetchTrash,
+  );
+
+  useEffect(() => {
+    if (!undoTask) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setUndoTask(null);
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [undoTask]);
 
   const allTasks = allTasksQuery.data ?? [];
   const totalCount = allTasks.length;
@@ -185,7 +227,10 @@ export function PlanoraWorkspace({
   const homeTasks = pendingTasks.length > 0 ? pendingTasks : allTasks;
 
   const revalidateAll = async () => {
-    await mutate((key) => typeof key === 'string' && key.startsWith('/api/tasks'));
+    await mutate(
+      (key) =>
+        typeof key === 'string' && (key.startsWith('/api/tasks') || key.startsWith('/api/trash')),
+    );
   };
 
   const handleCreate = async (input: CreateTaskFormInput) => {
@@ -228,14 +273,69 @@ export function PlanoraWorkspace({
     setDeleteError(null);
     setIsDeleting(true);
     try {
-      await deleteTaskRequest(deletingTask.id);
+      const movedTask = deletingTask;
+      await deleteTaskRequest(movedTask.id);
       setDeletingTask(null);
+      setUndoTask(movedTask);
       await revalidateAll();
     } catch (err) {
       setDeleteError(
         err instanceof TaskClientError
           ? err.message
-          : 'Could not delete the task. Please try again.',
+          : 'Could not move the task to Trash. Please try again.',
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleRestoreTask = async (taskId: string) => {
+    setActionError(null);
+    setPendingTaskId(taskId);
+    try {
+      await restoreTaskRequest(taskId);
+      if (undoTask?.id === taskId) {
+        setUndoTask(null);
+      }
+      await revalidateAll();
+    } catch (err) {
+      setActionError(
+        err instanceof TaskClientError
+          ? err.message
+          : 'Could not restore the task. Please try again.',
+      );
+    } finally {
+      setPendingTaskId(null);
+    }
+  };
+
+  const handleUndoToast = async () => {
+    if (!undoTask) {
+      return;
+    }
+    setIsUndoing(true);
+    try {
+      await handleRestoreTask(undoTask.id);
+    } finally {
+      setIsUndoing(false);
+    }
+  };
+
+  const handleConfirmPermanentDelete = async () => {
+    if (!permanentDeletingTask) {
+      return;
+    }
+    setDeleteError(null);
+    setIsDeleting(true);
+    try {
+      await permanentDeleteTaskRequest(permanentDeletingTask.id);
+      setPermanentDeletingTask(null);
+      await revalidateAll();
+    } catch (err) {
+      setDeleteError(
+        err instanceof TaskClientError
+          ? err.message
+          : 'Could not permanently delete the task. Please try again.',
       );
     } finally {
       setIsDeleting(false);
@@ -345,7 +445,7 @@ export function PlanoraWorkspace({
             </button>
           </div>
 
-          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-4 gap-1">
+          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-5 gap-1">
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
               return (
@@ -354,14 +454,14 @@ export function PlanoraWorkspace({
                   type="button"
                   onClick={() => setActiveView(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-1 py-1 text-[11px] font-medium leading-tight transition-colors ${
+                  className={`flex min-h-[44px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-0.5 py-1 text-[10px] font-medium leading-tight transition-colors ${
                     active
                       ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
                       : 'text-[var(--sidebar-muted)]'
                   }`}
                 >
                   <NavIcon view={item.id} />
-                  <span>{item.label}</span>
+                  <span className="max-w-full truncate">{item.label}</span>
                 </button>
               );
             })}
@@ -589,6 +689,26 @@ export function PlanoraWorkspace({
               </section>
             ) : null}
 
+            {activeView === 'trash' ? (
+              <TrashView
+                tasks={trashQuery.data ?? []}
+                timeZone={timeZone}
+                isLoading={trashQuery.isLoading}
+                errorMessage={
+                  trashQuery.error
+                    ? 'Could not load Trash. Please check your connection and try again.'
+                    : null
+                }
+                pendingTaskId={pendingTaskId}
+                onRetry={() => void trashQuery.mutate()}
+                onRestore={(task) => void handleRestoreTask(task.id)}
+                onPermanentDelete={(task) => {
+                  setDeleteError(null);
+                  setPermanentDeletingTask(task);
+                }}
+              />
+            ) : null}
+
             {activeView === 'settings' ? (
               <SettingsView timeZone={timeZone} activePeriod={activePeriod} />
             ) : null}
@@ -610,12 +730,14 @@ export function PlanoraWorkspace({
 
       <ConfirmDialog
         open={deletingTask !== null}
-        title="Delete task?"
+        title="Move task to Trash?"
         description={
           deletingTask
-            ? `Are you sure you want to permanently delete "${deletingTask.title}"? This action cannot be undone.`
+            ? `Move "${deletingTask.title}" to Trash? You can restore it within 30 days.`
             : ''
         }
+        confirmLabel="Move to Trash"
+        busyLabel="Moving..."
         isBusy={isDeleting}
         errorMessage={deleteError}
         onCancel={() => {
@@ -624,6 +746,34 @@ export function PlanoraWorkspace({
         }}
         onConfirm={() => void handleConfirmDelete()}
       />
+
+      <ConfirmDialog
+        open={permanentDeletingTask !== null}
+        title="Delete permanently?"
+        description={
+          permanentDeletingTask
+            ? `Are you sure you want to permanently delete "${permanentDeletingTask.title}"? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete forever"
+        busyLabel="Deleting..."
+        isBusy={isDeleting}
+        errorMessage={deleteError}
+        onCancel={() => {
+          setPermanentDeletingTask(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmPermanentDelete()}
+      />
+
+      {undoTask ? (
+        <UndoToast
+          taskTitle={undoTask.title}
+          isBusy={isUndoing}
+          onUndo={() => void handleUndoToast()}
+          onDismiss={() => setUndoTask(null)}
+        />
+      ) : null}
     </div>
   );
 }

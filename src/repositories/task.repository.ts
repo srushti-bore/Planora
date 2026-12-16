@@ -1,7 +1,31 @@
-import { and, asc, desc, eq, gte, ilike, lte, or, sql, type SQL } from 'drizzle-orm';
-import { getDb } from '@/db/client';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  ilike,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { getDb, type PlanoraDatabase } from '@/db/client';
 import { tasks, type TaskRow } from '@/db/schema';
 import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@/validation/task.schema';
+
+type DbExecutor = PlanoraDatabase | Parameters<Parameters<PlanoraDatabase['transaction']>[0]>[0];
+
+function activeTaskCondition(userId: string): SQL {
+  const cond = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
+  if (!cond) {
+    throw new Error('Failed to build active task predicate');
+  }
+  return cond;
+}
 
 function escapeLikePattern(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -29,6 +53,19 @@ function buildOrderBy(sortBy: ListTasksQuery['sortBy'], sortOrder: ListTasksQuer
   return [direction(tasks.createdAt)];
 }
 
+async function purgeExpiredTrashWithExecutor(
+  executor: DbExecutor,
+  userId: string,
+  cutoff: Date,
+): Promise<number> {
+  const purged = await executor
+    .delete(tasks)
+    .where(and(eq(tasks.userId, userId), isNotNull(tasks.deletedAt), lte(tasks.deletedAt, cutoff)))
+    .returning({ id: tasks.id });
+
+  return purged.length;
+}
+
 export const taskRepository = {
   async create(userId: string, input: CreateTaskInput): Promise<TaskRow> {
     const db = getDb();
@@ -54,7 +91,7 @@ export const taskRepository = {
 
   async list(userId: string, query: ListTasksQuery): Promise<TaskRow[]> {
     const db = getDb();
-    const conditions: SQL[] = [eq(tasks.userId, userId)];
+    const conditions: SQL[] = [activeTaskCondition(userId)];
 
     if (query.status === 'pending') {
       conditions.push(eq(tasks.completed, false));
@@ -100,7 +137,7 @@ export const taskRepository = {
     const [row] = await db
       .select()
       .from(tasks)
-      .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
+      .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
       .limit(1);
 
     return row ?? null;
@@ -131,20 +168,24 @@ export const taskRepository = {
     const [updated] = await db
       .update(tasks)
       .set(updates)
-      .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
+      .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
       .returning();
 
     return updated ?? null;
   },
 
-  async delete(userId: string, id: string): Promise<boolean> {
+  async softDelete(userId: string, id: string, now: Date = new Date()): Promise<TaskRow | null> {
     const db = getDb();
-    const deleted = await db
-      .delete(tasks)
-      .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
-      .returning({ id: tasks.id });
+    const [deleted] = await db
+      .update(tasks)
+      .set({
+        deletedAt: now,
+        updatedAt: now,
+      })
+      .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+      .returning();
 
-    return deleted.length > 0;
+    return deleted ?? null;
   },
 
   async complete(userId: string, id: string): Promise<TaskRow | null> {
@@ -155,9 +196,90 @@ export const taskRepository = {
         completed: true,
         updatedAt: new Date(),
       })
-      .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
+      .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
       .returning();
 
     return updated ?? null;
+  },
+
+  async purgeExpiredTrash(userId: string, cutoff: Date): Promise<number> {
+    const db = getDb();
+    return purgeExpiredTrashWithExecutor(db, userId, cutoff);
+  },
+
+  async listTrash(userId: string, cutoff: Date, limit?: number): Promise<TaskRow[]> {
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      await purgeExpiredTrashWithExecutor(tx, userId, cutoff);
+
+      const baseQuery = tx
+        .select()
+        .from(tasks)
+        .where(
+          and(eq(tasks.userId, userId), isNotNull(tasks.deletedAt), gt(tasks.deletedAt, cutoff)),
+        )
+        .orderBy(desc(tasks.deletedAt), desc(tasks.createdAt));
+
+      if (limit !== undefined) {
+        return baseQuery.limit(limit);
+      }
+
+      return baseQuery;
+    });
+  },
+
+  async restore(
+    userId: string,
+    id: string,
+    cutoff: Date,
+    now: Date = new Date(),
+  ): Promise<TaskRow | null> {
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      const [restored] = await tx
+        .update(tasks)
+        .set({
+          deletedAt: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(tasks.id, id),
+            eq(tasks.userId, userId),
+            isNotNull(tasks.deletedAt),
+            gt(tasks.deletedAt, cutoff),
+          ),
+        )
+        .returning();
+
+      await purgeExpiredTrashWithExecutor(tx, userId, cutoff);
+
+      if (restored) {
+        return restored;
+      }
+
+      // Idempotent restore when the task is already active for the same owner
+      const [alreadyActive] = await tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, id), activeTaskCondition(userId)))
+        .limit(1);
+
+      return alreadyActive ?? null;
+    });
+  },
+
+  async hardDelete(userId: string, id: string, cutoff: Date): Promise<boolean> {
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      await purgeExpiredTrashWithExecutor(tx, userId, cutoff);
+
+      const deleted = await tx
+        .delete(tasks)
+        .where(and(eq(tasks.id, id), eq(tasks.userId, userId), isNotNull(tasks.deletedAt)))
+        .returning({ id: tasks.id });
+
+      return deleted.length > 0;
+    });
   },
 };

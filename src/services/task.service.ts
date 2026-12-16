@@ -1,10 +1,13 @@
 import type { TaskRow } from '@/db/schema';
+import { getTrashCutoffDate, getTrashDaysRemaining, getTrashExpiresAt, nowUtc } from '@/lib/dates';
 import { NotFoundError } from '@/lib/errors';
 import { taskRepository } from '@/repositories/task.repository';
 import type {
   CreateTaskInput,
   ListTasksQuery,
+  ListTrashQuery,
   TaskDto,
+  TrashedTaskDto,
   UpdateTaskInput,
 } from '@/validation/task.schema';
 
@@ -19,6 +22,16 @@ export function toTaskDto(row: TaskRow): TaskDto {
     priority: row.priority,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toTrashedTaskDto(row: TaskRow, now: Date = nowUtc()): TrashedTaskDto {
+  const deletedAt = row.deletedAt ?? now;
+  return {
+    ...toTaskDto(row),
+    deletedAt: deletedAt.toISOString(),
+    expiresAt: getTrashExpiresAt(deletedAt).toISOString(),
+    daysRemaining: getTrashDaysRemaining(deletedAt, now),
   };
 }
 
@@ -49,8 +62,8 @@ export const taskService = {
     return toTaskDto(updated);
   },
 
-  async delete(userId: string, id: string): Promise<void> {
-    const deleted = await taskRepository.delete(userId, id);
+  async delete(userId: string, id: string, now: Date = nowUtc()): Promise<void> {
+    const deleted = await taskRepository.softDelete(userId, id, now);
     if (!deleted) {
       throw new NotFoundError('Task not found');
     }
@@ -79,5 +92,32 @@ export const taskService = {
       limit,
     });
     return rows.map(toTaskDto);
+  },
+
+  async listTrash(
+    userId: string,
+    query: ListTrashQuery = {},
+    now: Date = nowUtc(),
+  ): Promise<TrashedTaskDto[]> {
+    const cutoff = getTrashCutoffDate(now);
+    const rows = await taskRepository.listTrash(userId, cutoff, query.limit);
+    return rows.map((row) => toTrashedTaskDto(row, now));
+  },
+
+  async restore(userId: string, id: string, now: Date = nowUtc()): Promise<TaskDto> {
+    const cutoff = getTrashCutoffDate(now);
+    const row = await taskRepository.restore(userId, id, cutoff, now);
+    if (!row) {
+      throw new NotFoundError('Task not found');
+    }
+    return toTaskDto(row);
+  },
+
+  async permanentDelete(userId: string, id: string, now: Date = nowUtc()): Promise<void> {
+    const cutoff = getTrashCutoffDate(now);
+    const deleted = await taskRepository.hardDelete(userId, id, cutoff);
+    if (!deleted) {
+      throw new NotFoundError('Task not found');
+    }
   },
 };

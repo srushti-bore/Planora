@@ -31,14 +31,14 @@ Browser
 
 ## 3. Layers and dependency rules
 
-| Layer | Responsibility | May import | Must NOT import |
-|---|---|---|---|
-| `app/api` (route handlers) | Parse and validate request, resolve `userId`, call service, map errors | `services`, `validation`, `lib`, `agent` (only the chat route) | `repositories`, `db` |
-| `components` | UI | `/api/*` through fetch helpers, `lib` (pure helpers), `validation` types | `services`, `repositories`, `db`, `agent` |
-| `agent` | Model, prompts, loop, tools | `services`, `validation`, `lib` | `repositories`, `db` |
-| `services` | Business rules, transactions | `repositories`, `validation`, `lib` | `agent`, `app`, `components` |
-| `repositories` | SQL through Drizzle | `db`, `lib` | `services`, `agent`, `app` |
-| `db` | Client and schema | `lib` (env) | everything else |
+| Layer                      | Responsibility                                                         | May import                                                               | Must NOT import                           |
+| -------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
+| `app/api` (route handlers) | Parse and validate request, resolve `userId`, call service, map errors | `services`, `validation`, `lib`, `agent` (only the chat route)           | `repositories`, `db`                      |
+| `components`               | UI                                                                     | `/api/*` through fetch helpers, `lib` (pure helpers), `validation` types | `services`, `repositories`, `db`, `agent` |
+| `agent`                    | Model, prompts, loop, tools                                            | `services`, `validation`, `lib`                                          | `repositories`, `db`                      |
+| `services`                 | Business rules, transactions                                           | `repositories`, `validation`, `lib`                                      | `agent`, `app`, `components`              |
+| `repositories`             | SQL through Drizzle                                                    | `db`, `lib`                                                              | `services`, `agent`, `app`                |
+| `db`                       | Client and schema                                                      | `lib` (env)                                                              | everything else                           |
 
 Linting should enforce this (for example an ESLint import-restriction rule), added in Phase 0 or 1.
 
@@ -134,77 +134,85 @@ Rule: do not add new top-level folders or move layers without updating this sect
 
 PostgreSQL 13 or newer. UUID primary keys (`gen_random_uuid()`). Timestamps are `timestamptz`.
 
-### tasks (Phase 0)
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| user_id | text not null default `'local-user'` | Ownership; used in every query |
-| title | varchar(200) not null | |
-| description | text null | max 2000 enforced by validation |
-| completed | boolean not null default false | |
-| due_date | timestamptz null | |
-| priority | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM` | |
-| created_at | timestamptz default now() | |
-| updated_at | timestamptz default now() | updated on every change |
+### tasks (Phase 0 + WP-1B-02)
 
-Indexes: `(user_id, completed)`, `(user_id, due_date)`.
+| Column      | Type                                        | Notes                                                                                  |
+| ----------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| id          | uuid PK                                     |                                                                                        |
+| user_id     | text not null default `'local-user'`        | Ownership; used in every query                                                         |
+| title       | varchar(200) not null                       |                                                                                        |
+| description | text null                                   | max 2000 enforced by validation                                                        |
+| completed   | boolean not null default false              |                                                                                        |
+| due_date    | timestamptz null                            |                                                                                        |
+| priority    | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM` |                                                                                        |
+| created_at  | timestamptz default now()                   |                                                                                        |
+| updated_at  | timestamptz default now()                   | updated on every change                                                                |
+| deleted_at  | timestamptz null                            | `WP-1B-02` soft-delete timestamp (`NULL` = active; 30-day Trash retention per `D-049`) |
+
+Indexes: `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, deleted_at)`.
 
 ### conversations (Phase 5)
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | The conversation identifier |
-| user_id | text not null | |
-| title | varchar(200) null | Auto-set from first message, renameable |
-| created_at, updated_at | timestamptz | `updated_at` changes when a message is added |
+
+| Column                 | Type              | Notes                                        |
+| ---------------------- | ----------------- | -------------------------------------------- |
+| id                     | uuid PK           | The conversation identifier                  |
+| user_id                | text not null     |                                              |
+| title                  | varchar(200) null | Auto-set from first message, renameable      |
+| created_at, updated_at | timestamptz       | `updated_at` changes when a message is added |
 
 Index: `(user_id, updated_at desc)`.
 
 ### messages (Phase 5)
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| conversation_id | uuid FK -> conversations, on delete cascade | |
-| role | enum `user`,`assistant` | |
-| parts | jsonb not null | Message content including text, tool calls and tool results, in the AI SDK message-part format (store as JSON so SDK version changes do not need schema changes) |
-| created_at | timestamptz | |
+
+| Column          | Type                                        | Notes                                                                                                                                                            |
+| --------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id              | uuid PK                                     |                                                                                                                                                                  |
+| conversation_id | uuid FK -> conversations, on delete cascade |                                                                                                                                                                  |
+| role            | enum `user`,`assistant`                     |                                                                                                                                                                  |
+| parts           | jsonb not null                              | Message content including text, tool calls and tool results, in the AI SDK message-part format (store as JSON so SDK version changes do not need schema changes) |
+| created_at      | timestamptz                                 |                                                                                                                                                                  |
 
 Index: `(conversation_id, created_at)`.
 
 ### pending_actions (Phase 6)
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| user_id | text not null | |
-| conversation_id | uuid null | |
-| action_type | text | for example `DELETE_TASK` |
-| payload | jsonb | for example `{ "taskId": "...", "title": "..." }` (title stored for display) |
-| status | enum `PENDING`,`CONFIRMED`,`CANCELLED`,`EXPIRED` | |
-| created_at, expires_at, resolved_at | timestamptz | |
+
+| Column                              | Type                                             | Notes                                                                        |
+| ----------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| id                                  | uuid PK                                          |                                                                              |
+| user_id                             | text not null                                    |                                                                              |
+| conversation_id                     | uuid null                                        |                                                                              |
+| action_type                         | text                                             | for example `DELETE_TASK`                                                    |
+| payload                             | jsonb                                            | for example `{ "taskId": "...", "title": "..." }` (title stored for display) |
+| status                              | enum `PENDING`,`CONFIRMED`,`CANCELLED`,`EXPIRED` |                                                                              |
+| created_at, expires_at, resolved_at | timestamptz                                      |                                                                              |
 
 ### tool_call_logs (Phase 6)
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| user_id, conversation_id, message_id | | |
-| step_index | int | Order inside one agent run |
-| tool_name | text | |
-| arguments | jsonb | |
-| result | jsonb | the envelope |
-| status | text | `success` / `error` |
-| duration_ms | int | |
-| created_at | timestamptz | |
+
+| Column                               | Type        | Notes                      |
+| ------------------------------------ | ----------- | -------------------------- |
+| id                                   | uuid PK     |                            |
+| user_id, conversation_id, message_id |             |                            |
+| step_index                           | int         | Order inside one agent run |
+| tool_name                            | text        |                            |
+| arguments                            | jsonb       |                            |
+| result                               | jsonb       | the envelope               |
+| status                               | text        | `success` / `error`        |
+| duration_ms                          | int         |                            |
+| created_at                           | timestamptz |                            |
 
 Migrations: Drizzle generates SQL files into `drizzle/`; they are committed and applied with `npm run db:migrate`.
 
 ## 6. Key flows
 
 ### 6.1 Classic CRUD
+
 1. Component calls `/api/tasks` (fetch/SWR).
 2. Route handler validates with a Zod schema, gets `userId = getCurrentUserId()`.
 3. `TaskService` applies rules, calls `TaskRepository`, which queries PostgreSQL.
 4. Result or mapped error goes back as JSON.
 
 ### 6.2 Agent chat (the main learning flow)
+
 1. Client sends `POST /api/chat` with `{ conversationId?, message }`.
 2. Route validates input, resolves `userId`, verifies the conversation belongs to that user (creates it if absent).
 3. `ConversationService` loads the last `MAX_HISTORY_MESSAGES` messages and stores the new user message.
@@ -220,6 +228,7 @@ Migrations: Drizzle generates SQL files into `drizzle/`; they are committed and 
 8. Client shows tool cards; when a mutating tool succeeded, it revalidates the tasks list so the left panel updates.
 
 ### 6.3 Destructive action with confirmation (Phase 6)
+
 1. Model calls `deleteTask({ id })`.
 2. The tool does NOT delete. It validates that the task exists and belongs to the user, creates a `pending_actions` row (status `PENDING`, expires in 10 minutes) and returns `{ ok: true, data: { status: "confirmation_required", confirmationId, summary } }`.
 3. The UI renders a Confirm/Cancel card from that tool result.
@@ -229,6 +238,7 @@ Migrations: Drizzle generates SQL files into `drizzle/`; they are committed and 
 The model cannot trigger step 4. That is the point: safety does not depend on the model obeying the prompt.
 
 ### 6.4 Failure handling
+
 - Tool error: the envelope has `ok: false`; the model sees it and must tell the user honestly.
 - Model/provider error: caught in `run-agent`, logged with detail, user gets a generic friendly message, HTTP stream ends cleanly.
 - Step limit reached: a clear message is returned ("I stopped after N steps; here is what was done so far").
@@ -243,20 +253,21 @@ The model cannot trigger step 4. That is the point: safety does not depend on th
 - **Version note:** AI SDK function names and options change between major versions. Verify against the official docs for the installed version before implementing.
 
 ## 8. Streaming contract
+
 Use the AI SDK's own UI message stream (server) and `useChat` (client). Do not invent a custom protocol. Add a short ADR if the SDK version forces a change.
 
 ## 9. Error model
 
 All API errors: `{ "error": { "code": string, "message": string, "details"?: unknown } }`.
 
-| code | HTTP | Meaning |
-|---|---|---|
-| VALIDATION_ERROR | 400 | Input failed Zod validation (`details` has field errors) |
-| NOT_FOUND | 404 | Missing, or owned by another user (same response on purpose) |
-| CONFLICT | 409 | Invalid state (for example expired confirmation) |
-| RATE_LIMITED | 429 | Reserved for later |
-| MODEL_UNAVAILABLE | 503 | Provider failure (generic message) |
-| INTERNAL | 500 | Anything else (generic message, details only in logs) |
+| code              | HTTP | Meaning                                                      |
+| ----------------- | ---- | ------------------------------------------------------------ |
+| VALIDATION_ERROR  | 400  | Input failed Zod validation (`details` has field errors)     |
+| NOT_FOUND         | 404  | Missing, or owned by another user (same response on purpose) |
+| CONFLICT          | 409  | Invalid state (for example expired confirmation)             |
+| RATE_LIMITED      | 429  | Reserved for later                                           |
+| MODEL_UNAVAILABLE | 503  | Provider failure (generic message)                           |
+| INTERNAL          | 500  | Anything else (generic message, details only in logs)        |
 
 `lib/http.ts` provides one wrapper that catches errors, maps them, and attaches a request id.
 
@@ -264,40 +275,40 @@ All API errors: `{ "error": { "code": string, "message": string, "details"?: unk
 
 Validated at startup in `lib/env.ts` (Zod). Names are listed in `.env.example`.
 
-| Variable | Purpose |
-|---|---|
-| DATABASE_URL | Dev database (`planora_dev`) |
-| DATABASE_URL_TEST | Test database (`planora_test`) |
-| AI_PROVIDER | `google` (initial provider: Gemini via Google AI Studio) |
-| AI_MODEL | Model id string |
-| GEMINI_API_KEY | Needed for the chosen provider only |
-| APP_TIMEZONE | IANA timezone used in prompts and date display |
-| MAX_AGENT_STEPS, MAX_HISTORY_MESSAGES, MAX_OUTPUT_TOKENS | Limits |
-| LOG_LEVEL | `debug`, `info`, `warn`, `error` |
+| Variable                                                 | Purpose                                                  |
+| -------------------------------------------------------- | -------------------------------------------------------- |
+| DATABASE_URL                                             | Dev database (`planora_dev`)                             |
+| DATABASE_URL_TEST                                        | Test database (`planora_test`)                           |
+| AI_PROVIDER                                              | `google` (initial provider: Gemini via Google AI Studio) |
+| AI_MODEL                                                 | Model id string                                          |
+| GEMINI_API_KEY                                           | Needed for the chosen provider only                      |
+| APP_TIMEZONE                                             | IANA timezone used in prompts and date display           |
+| MAX_AGENT_STEPS, MAX_HISTORY_MESSAGES, MAX_OUTPUT_TOKENS | Limits                                                   |
+| LOG_LEVEL                                                | `debug`, `info`, `warn`, `error`                         |
 
 ## 11. Testing architecture
 
-| Level | Location | What | Model | DB |
-|---|---|---|---|---|
-| Unit | `tests/unit` | Services, validation, helpers | none | mocked repositories |
-| Integration | `tests/integration` | Repositories, API routes | none | `planora_test` |
-| Agent (deterministic) | `tests/agent` | Tools via `execute`; agent loop with a mocked model: tool selection, multi-step, step limit, errors, history, isolation | mocked | `planora_test` or mocked services |
-| Live | `tests/live` | Real model smoke tests | real | `planora_test` |
-| Evals | `tests/evals` | Prompt set with expected tools and final state; reports a pass rate | real | `planora_test` |
+| Level                 | Location            | What                                                                                                                    | Model  | DB                                |
+| --------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------- |
+| Unit                  | `tests/unit`        | Services, validation, helpers                                                                                           | none   | mocked repositories               |
+| Integration           | `tests/integration` | Repositories, API routes                                                                                                | none   | `planora_test`                    |
+| Agent (deterministic) | `tests/agent`       | Tools via `execute`; agent loop with a mocked model: tool selection, multi-step, step limit, errors, history, isolation | mocked | `planora_test` or mocked services |
+| Live                  | `tests/live`        | Real model smoke tests                                                                                                  | real   | `planora_test`                    |
+| Evals                 | `tests/evals`       | Prompt set with expected tools and final state; reports a pass rate                                                     | real   | `planora_test`                    |
 
 `npm run test` runs unit + integration + agent only. Live tests and evals are manual because they cost money and are non-deterministic.
 
 ## 12. Decisions (short ADR list)
 
-| # | Decision | Reason |
-|---|---|---|
-| 1 | Next.js full-stack, single project | One codebase, one `npm run dev`, easy later deploy |
-| 2 | Vercel AI SDK for the agent loop | Built-in tool loop, streaming, provider switching; runs locally, no Vercel hosting needed |
-| 3 | Drizzle + migrations | Close to SQL, light, explicit migrations |
-| 4 | `user_id` on all data, `getCurrentUserId()` constant | Auth can be added later without touching services |
-| 5 | Tools built by a factory with injected context | `userId` never comes from the model |
-| 6 | Own `pending_actions` for confirmations | Enforced in code, independent of SDK version |
-| 7 | Messages stored as JSONB parts | Tolerates SDK format changes |
+| #   | Decision                                             | Reason                                                                                    |
+| --- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1   | Next.js full-stack, single project                   | One codebase, one `npm run dev`, easy later deploy                                        |
+| 2   | Vercel AI SDK for the agent loop                     | Built-in tool loop, streaming, provider switching; runs locally, no Vercel hosting needed |
+| 3   | Drizzle + migrations                                 | Close to SQL, light, explicit migrations                                                  |
+| 4   | `user_id` on all data, `getCurrentUserId()` constant | Auth can be added later without touching services                                         |
+| 5   | Tools built by a factory with injected context       | `userId` never comes from the model                                                       |
+| 6   | Own `pending_actions` for confirmations              | Enforced in code, independent of SDK version                                              |
+| 7   | Messages stored as JSONB parts                       | Tolerates SDK format changes                                                              |
 
 ## 13. Evolution path
 

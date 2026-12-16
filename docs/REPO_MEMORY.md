@@ -3,33 +3,38 @@
 Persistent engineering log of implemented work, verified state, design decisions, and operational context for future sessions in `D:\Planora`.
 
 **Last Updated:** 2026-12-16  
-**Active Phase Completed:** Phase 0 (Foundation), Phase 1 (Classic CRUD + Atmospheric UI/UX), and Phase 1B `WP-1B-01` (Governance Alignment & Dark Mode Closure)  
-**Next Eligible Work Package:** Phase 1B `WP-1B-02` (Soft-Delete Foundation, Trash & Undo) — awaiting explicit Product Owner authorization.
+**Active Phase Completed:** Phase 0 (Foundation), Phase 1 (Classic CRUD + Atmospheric UI/UX), Phase 1B `WP-1B-01`, and Phase 1B `WP-1B-02` (Soft-Delete Foundation, Trash & Undo)  
+**Next Eligible Work Package:** Phase 1B `WP-1B-03` (Projects & Tags Organization) — awaiting explicit Product Owner authorization.
 
 ---
 
 ## 1. Chronological Record of Work Completed (2026-12-16)
 
 ### A. Deep Repository & Specification Analysis
+
 - Audited all baseline documents: [AGENTS.md](../AGENTS.md), [README.md](../README.md), [.env.example](../.env.example), [DOCUMENTATION_BASELINE.md](DOCUMENTATION_BASELINE.md), [SRS.md](SRS.md) (v1.2), [ARCHITECTURE.md](ARCHITECTURE.md), [PHASES.md](PHASES.md), and [SECURITY.md](SECURITY.md).
 - Identified pre-implementation spec gaps and recorded them in [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md) (including SRS v1.2 multi-model/fallback/budget additions and Option A vs. SRS §9.1 naming).
 
 ### B. Local PostgreSQL 18.4 Setup
+
 - Verified native `postgresql-x64-18` service running on `localhost:5432` (`psql (PostgreSQL) 18.4`).
 - User created `planora_dev` (development) and `planora_test` (integration testing) databases and configured runtime `.env` without exposing secrets.
 
 ### C. Phase 0 — Foundation
+
 - **Tooling & Dependencies:** Initialized Next.js `16.5.2`, React `19.3.1`, TypeScript `5.9.3` (strict + `noUncheckedIndexedAccess`), Tailwind CSS `4.3.5`, Drizzle ORM `0.45.4`, `pg` `8.23.1`, Zod `4.6.7`, ESLint `9.39.5` (with `no-restricted-imports` layer boundary rules in [eslint.config.mjs](../eslint.config.mjs)), Prettier `3.10.3`, Vitest `5.1.2`, Drizzle Kit `0.31.11`.
 - **Standardized Naming (Option A):** Adopted `src/db/client.ts`, `src/db/schema.ts`, `src/lib/http.ts`, `src/lib/dates.ts`, and `drizzle/` per [ARCHITECTURE.md](ARCHITECTURE.md) §4 and [PHASES.md](PHASES.md).
 - **Core Modules:** Built [env.ts](../src/lib/env.ts), [errors.ts](../src/lib/errors.ts), [logger.ts](../src/lib/logger.ts) (with sensitive key redaction), [http.ts](../src/lib/http.ts) (`handleRoute`), [current-user.ts](../src/lib/current-user.ts) (`'local-user'`), [dates.ts](../src/lib/dates.ts), [instrumentation.ts](../src/instrumentation.ts), [schema.ts](../src/db/schema.ts) (`tasks` table + indexes), [client.ts](../src/db/client.ts), and `GET /api/health` (`health.repository.ts` -> `health.service.ts` -> `app/api/health/route.ts`).
 - **Migrations & Tests:** Generated [0000_icy_slipstream.sql](../drizzle/0000_icy_slipstream.sql) and applied to both `planora_dev` and `planora_test`. Configured Vitest projects (`unit`, `agent`, `integration`, `live`) in [vitest.config.mts](../vitest.config.mts).
 
 ### D. Phase 1 UI/UX Design Integration & Planning
+
 - Inspected [Planora_UIUX_Design_Reference_Package](Planora_UIUX_Design_Reference_Package/README.md) (`design-tokens.json`, `planora-tokens.css`, `ANTIGRAVITY_IMPLEMENTATION_BRIEF.md`, `02_time_of_day_palette_reference.webp`, `03_planora_four_period_dashboard_concept.png`).
 - Documented that `01_dashboard_atmosphere_reference.webp` (listed in `MANIFEST.json`) is missing from `reference-images/` and no reference ZIP exists in `D:\Planora`.
 - Saved the integration prompt to [prompt/phase1-uiux-design-integration-prompt.md](../prompt/phase1-uiux-design-integration-prompt.md) and produced the audited [PHASE1_FINAL_IMPLEMENTATION_PLAN.md](PHASE1_FINAL_IMPLEMENTATION_PLAN.md).
 
 ### E. Phase 1 — Classic CRUD & Atmospheric UI Implementation
+
 - **Dependencies:** Installed `swr@2.5.1`, `gsap@3.15.1`, `lenis@1.3.30`. Deferred React DOM test packages (`@testing-library/react`, `@testing-library/jest-dom`, `jsdom`) to Phase 4.
 - **Backend:**
   - Extended [dates.ts](../src/lib/dates.ts) with `getTimePeriod`, `getTimePeriodMetadata`, `isTaskOverdue`, and `APP_TIMEZONE` datetime-local helpers.
@@ -64,8 +69,16 @@ Persistent engineering log of implemented work, verified state, design decisions
 - `npx.cmd prettier --check`: PASS
 - `npm.cmd run lint`: PASS (0 errors)
 - `npm.cmd run typecheck`: PASS (0 errors)
-- `npm.cmd run test`: PASS (5 files, 24/24 unit tests including `tests/unit/theme.test.ts`)
-- `npm.cmd run test:integration`: PASS (3 files, 5/5 integration tests against `planora_test`)
+- `npm.cmd run test`: PASS (5 files, 30/30 unit tests including `tests/unit/theme.test.ts` and `WP-1B-02` soft-delete/retention tests)
+- `npm.cmd run test:integration`: PASS (3 files, 9/9 integration tests against `planora_test`)
 - `npm.cmd run build`: PASS (`next build` Turbopack)
+- **Live Chrome DevTools Audit (`WP-1B-02`):** Verified in isolated Chrome contexts (`http://localhost:3000`): Move-to-Trash `ConfirmDialog` defers `DELETE` until confirmed, `UndoToast` restores immediately via `POST /api/tasks/:id/restore`, `Trash` view displays 30-day notice & `daysRemaining`, `Restore` returns tasks to active views, `Delete forever` confirms before `DELETE /api/trash/:id`, `--danger-fg` (`#fca5a5` in Dark theme) has verified crisp contrast, `360x800` 5-tab mobile nav has zero horizontal overflow, 0 console/hydration errors, and 0 failed network requests.
 - **Live Chrome DevTools Audit (`WP-1B-01`, `AC-1B-022`):** Verified in isolated Chrome contexts (`http://localhost:3000`): `System` default follows `prefers-color-scheme` dark/light emulation, `Dark` & `Light` manual overrides work and persist across reloads (`9/9` consecutive immediate-reload tests passed across follow-up verification, confirming the single `c376da3a` first-reload revert was a transient browser-context/MCP artifact with no app code defect), all 4 periods (`morning`, `afternoon`, `evening`, `night`) render readable contrast with Night midnight-blue sky preserved in Light theme, zero console/hydration errors, zero failed network requests, zero horizontal overflow at `1280x800` and `360x800`.
 - **Service Coverage Tooling (`TD-TEST-002`):** Investigated `NODE_V8_COVERAGE` with Vitest (`--pool=threads` & `--pool=forks`); Vite-transformed `.ts` modules evaluate as `evalmachine.<anonymous>`, so automated `>= 80%` line-coverage `%` remains unmeasured until `@vitest/coverage-v8` or source-mapped coverage is configured.
+
+### F. Phase 1B `WP-1B-02` — Soft-Delete Foundation, Trash & Undo (`FR-EXT-005`, `D-049`)
+
+- **Database & Migration:** Added nullable `tasks.deleted_at` (`timestamptz`) and replaced old indexes with `tasks_user_active_completed_idx`, `tasks_user_active_due_idx`, and `tasks_user_deleted_at_idx` in [schema.ts](../src/db/schema.ts); generated [0001_spicy_fixer.sql](../drizzle/0001_spicy_fixer.sql) and applied sequentially to `planora_test` then `planora_dev`.
+- **Backend & Retention:** Added 30-day retention helpers in [dates.ts](../src/lib/dates.ts), `listTrashQuerySchema` + `TrashedTaskDto` in [task.schema.ts](../src/validation/task.schema.ts), active-task `deleted_at IS NULL` guards, `softDelete`, transactional lazy `purgeExpiredTrash`, `listTrash`, idempotent concurrency-safe `restore`, and `hardDelete` in [task.repository.ts](../src/repositories/task.repository.ts) & [task.service.ts](../src/services/task.service.ts).
+- **APIs & UI:** Migrated `DELETE /api/tasks/:id` to soft-delete, added `GET /api/trash`, `POST /api/tasks/:id/restore`, and single-item `DELETE /api/trash/:id` (bulk Empty Trash excluded per `D-048`/`FR-SAFE-001`). Built [TrashView.tsx](../src/components/tasks/TrashView.tsx), non-blocking [UndoToast.tsx](../src/components/ui/UndoToast.tsx), Move-to-Trash + Delete-forever `ConfirmDialog` flows in [PlanoraWorkspace.tsx](../src/components/tasks/PlanoraWorkspace.tsx), and dark-mode `--danger-fg`/`--danger-hover-bg` tokens in [globals.css](../src/app/globals.css).
+- **Verification:** Verified `30/30` unit tests, `9/9` PostgreSQL integration tests (isolation, 30-day boundary lazy purge, concurrent restore/hardDelete), Prettier, ESLint, `tsc --noEmit`, `next build`, and isolated Chrome verification (`1280x800` & `360x800`, Light & Dark themes, 0 console/network errors).

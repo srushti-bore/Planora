@@ -9,6 +9,7 @@ interface ConfirmDialogProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  busyLabel?: string;
   isBusy?: boolean;
   errorMessage?: string | null;
   onCancel: () => void;
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Delete',
+  busyLabel = 'Deleting...',
   isBusy = false,
   errorMessage = null,
   onCancel,
@@ -45,7 +47,7 @@ export function ConfirmDialog({
           Cancel
         </Button>
         <Button variant="danger" onClick={onConfirm} disabled={isBusy}>
-          {isBusy ? 'Deleting...' : confirmLabel}
+          {isBusy ? busyLabel : confirmLabel}
         </Button>
       </div>
     </ModalDialog>

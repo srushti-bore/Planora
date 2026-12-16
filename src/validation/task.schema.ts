@@ -80,6 +80,12 @@ export const listTasksQuerySchema = z.object({
 
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
 
+export const listTrashQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(1000).optional(),
+});
+
+export type ListTrashQuery = z.infer<typeof listTrashQuerySchema>;
+
 export interface TaskDto {
   id: string;
   userId: string;
@@ -90,4 +96,10 @@ export interface TaskDto {
   priority: TaskPriority;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TrashedTaskDto extends TaskDto {
+  deletedAt: string;
+  expiresAt: string;
+  daysRemaining: number;
 }

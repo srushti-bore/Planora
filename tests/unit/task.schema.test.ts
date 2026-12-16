@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createTaskSchema,
   listTasksQuerySchema,
+  listTrashQuerySchema,
   taskIdSchema,
   updateTaskSchema,
 } from '@/validation/task.schema';
@@ -39,5 +40,12 @@ describe('Task Zod validation schemas (FR-TASK-008)', () => {
       sortBy: 'createdAt',
       sortOrder: 'desc',
     });
+  });
+
+  it('validates listTrashQuerySchema bounds (FR-EXT-005)', () => {
+    expect(listTrashQuerySchema.parse({})).toEqual({});
+    expect(listTrashQuerySchema.parse({ limit: '50' })).toEqual({ limit: 50 });
+    expect(listTrashQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(listTrashQuerySchema.safeParse({ limit: 1001 }).success).toBe(false);
   });
 });

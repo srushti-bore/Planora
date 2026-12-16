@@ -6,18 +6,18 @@ Requirement IDs refer to `SRS.md`. Structure refers to `ARCHITECTURE.md` section
 
 Overview:
 
-| Phase | Name | Result |
-|---|---|---|
-| 0 | Foundation | Project runs, DB connected, tests run |
-| 1 | Classic CRUD + UI | Full TODO app without any AI |
-| 1B | Optional extensions | Chosen extras only |
-| 2 | Model integration | Streaming chat with a model, no tools |
-| 3 | Agent and tools | 7 tools, agent loop, step-by-step terminal trace |
-| 4 | Chat panel and natural-language CRUD | Manage tasks by chat in the UI |
-| 5 | Conversation memory | Persistent, isolated conversations and follow-ups |
-| 6 | Multi-step, safety, hardening | Confirmations, trace, evals, limits |
-| 7 | Voice | Mic input and optional speak-back |
-| 8 | Auth and deployment (future) | Separate planning |
+| Phase | Name                                 | Result                                            |
+| ----- | ------------------------------------ | ------------------------------------------------- |
+| 0     | Foundation                           | Project runs, DB connected, tests run             |
+| 1     | Classic CRUD + UI                    | Full TODO app without any AI                      |
+| 1B    | Optional extensions                  | Chosen extras only                                |
+| 2     | Model integration                    | Streaming chat with a model, no tools             |
+| 3     | Agent and tools                      | 7 tools, agent loop, step-by-step terminal trace  |
+| 4     | Chat panel and natural-language CRUD | Manage tasks by chat in the UI                    |
+| 5     | Conversation memory                  | Persistent, isolated conversations and follow-ups |
+| 6     | Multi-step, safety, hardening        | Confirmations, trace, evals, limits               |
+| 7     | Voice                                | Mic input and optional speak-back                 |
+| 8     | Auth and deployment (future)         | Separate planning                                 |
 
 ---
 
@@ -53,7 +53,7 @@ Overview:
 - [x] Unit tests for the service (repository mocked), integration tests for the repository and routes
 - [x] Isolation test (FR-TASK-010) using two different user ids
 - [x] UI: TaskList, TaskItem, TaskForm, TaskFilters with SWR; loading, empty, error states
-- [x] Delete confirmation dialog; overdue highlight; responsive layout *(verified in Chrome across 360px, 768px, 1024px, 1440px, all 4 periods, and Light/Dark/System themes)*
+- [x] Delete confirmation dialog; overdue highlight; responsive layout _(verified in Chrome across 360px, 768px, 1024px, 1440px, all 4 periods, and Light/Dark/System themes)_
 - [x] `docs/API.md` created from the final endpoints
 
 **Done when:** every FR-TASK acceptance criterion passes in tests; the UI can create, edit, filter, complete and delete tasks; no agent code exists yet.
@@ -64,8 +64,8 @@ Overview:
 
 **Goal:** implement all seven approved `FR-EXT` extensions (`D-040`, `D-045`–`D-051`) following [WP_1B_IMPLEMENTATION_PLAN.md](WP_1B_IMPLEMENTATION_PLAN.md).
 
-- [x] `WP-1B-01`: Governance alignment & Dark Mode closure (`D-040`, `FR-EXT-007` dark mode) *(verified in Chrome across System/Light/Dark, reload persistence, and all 4 periods; unit/integration/build pass; `TD-TEST-002` tracks automated coverage instrumentation)*
-- [ ] `WP-1B-02`: Soft-delete foundation, Trash & Undo (`D-049`, `FR-EXT-005`)
+- [x] `WP-1B-01`: Governance alignment & Dark Mode closure (`D-040`, `FR-EXT-007` dark mode) _(verified in Chrome across System/Light/Dark, reload persistence, and all 4 periods; unit/integration/build pass; `TD-TEST-002` tracks automated coverage instrumentation)_
+- [x] `WP-1B-02`: Soft-delete foundation, Trash & Undo (`D-049`, `FR-EXT-005`) _(verified with migration `0001_spicy_fixer.sql` on `planora_test` & `planora_dev`, 30 unit + 9 integration tests, `lint`/`typecheck`/`build`, and Chrome DevTools desktop/360px Light & Dark checks)_
 - [ ] `WP-1B-03`: Projects & Tags organization (`D-045`, `FR-EXT-001`)
 - [ ] `WP-1B-04`: Subtasks & flat checklists (`D-046`, `FR-EXT-002`)
 - [ ] `WP-1B-05`: Today & Upcoming views (`D-047`, `FR-EXT-003`)

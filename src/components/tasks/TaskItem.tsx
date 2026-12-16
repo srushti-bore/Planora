@@ -140,7 +140,7 @@ export function TaskItem({
             onClick={() => onDelete(task)}
             disabled={isPendingAction}
             aria-label={`Delete "${task.title}"`}
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-xs font-medium text-[#B42318] hover:bg-[#FCE4E4] sm:min-h-[34px] sm:min-w-[44px]"
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-xs font-medium text-[var(--danger-fg)] hover:bg-[var(--danger-hover-bg)] sm:min-h-[34px] sm:min-w-[44px]"
           >
             Delete
           </button>

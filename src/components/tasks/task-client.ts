@@ -2,8 +2,11 @@ import type {
   CreateTaskFormInput,
   ListTasksQuery,
   TaskDto,
+  TrashedTaskDto,
   UpdateTaskInput,
 } from '@/validation/task.schema';
+
+export const TRASH_URL = '/api/trash';
 
 export class TaskClientError extends Error {
   readonly code: string;
@@ -125,6 +128,35 @@ export async function completeTaskRequest(id: string): Promise<TaskDto> {
 
 export async function deleteTaskRequest(id: string): Promise<void> {
   const response = await fetch(`/api/tasks/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+}
+
+export async function fetchTrash(url: string = TRASH_URL): Promise<TrashedTaskDto[]> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { tasks: TrashedTaskDto[] };
+  return data.tasks;
+}
+
+export async function restoreTaskRequest(id: string): Promise<TaskDto> {
+  const response = await fetch(`/api/tasks/${id}/restore`, {
+    method: 'POST',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { task: TaskDto };
+  return data.task;
+}
+
+export async function permanentDeleteTaskRequest(id: string): Promise<void> {
+  const response = await fetch(`/api/trash/${id}`, {
     method: 'DELETE',
   });
   if (!response.ok) {
