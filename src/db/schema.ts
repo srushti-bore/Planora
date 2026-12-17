@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -82,6 +83,31 @@ export const taskTags = pgTable(
   ],
 );
 
+export const taskSubtasks = pgTable(
+  'task_subtasks',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().default('local-user'),
+    title: varchar('title', { length: 200 }).notNull(),
+    completed: boolean('completed').notNull().default(false),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('task_subtasks_user_task_pos_idx').on(
+      table.userId,
+      table.taskId,
+      table.position,
+      table.createdAt,
+    ),
+    index('task_subtasks_task_completed_idx').on(table.taskId, table.completed),
+  ],
+);
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type TagRow = typeof tags.$inferSelect;
@@ -89,3 +115,5 @@ export type NewTagRow = typeof tags.$inferInsert;
 export type TaskRow = typeof tasks.$inferSelect;
 export type NewTaskRow = typeof tasks.$inferInsert;
 export type TaskTagRow = typeof taskTags.$inferSelect;
+export type SubtaskRow = typeof taskSubtasks.$inferSelect;
+export type NewSubtaskRow = typeof taskSubtasks.$inferInsert;

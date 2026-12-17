@@ -265,7 +265,7 @@ export function PlanoraWorkspace({
     await mutate(
       (key) =>
         typeof key === 'string' &&
-        (key.startsWith('/api/tasks') ||
+        ((key.startsWith('/api/tasks') && !key.endsWith('/subtasks')) ||
           key.startsWith('/api/trash') ||
           key.startsWith('/api/projects') ||
           key.startsWith('/api/tags')),
@@ -718,6 +718,7 @@ export function PlanoraWorkspace({
                     }}
                     onSelectProject={openProjectFilter}
                     onSelectTag={openTagFilter}
+                    onTasksChanged={revalidateAll}
                   />
                 </section>
 
@@ -790,6 +791,7 @@ export function PlanoraWorkspace({
                     }}
                     onSelectProject={openProjectFilter}
                     onSelectTag={openTagFilter}
+                    onTasksChanged={revalidateAll}
                   />
                 </section>
               </div>
@@ -830,6 +832,7 @@ export function PlanoraWorkspace({
                   }}
                   onSelectProject={openProjectFilter}
                   onSelectTag={openTagFilter}
+                  onTasksChanged={revalidateAll}
                 />
               </section>
             ) : null}
@@ -874,6 +877,7 @@ export function PlanoraWorkspace({
         }}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
+        onTasksChanged={revalidateAll}
       />
 
       <ManageOrganizationDialog

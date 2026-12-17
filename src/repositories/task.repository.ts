@@ -20,12 +20,14 @@ import {
   projects,
   tags,
   tasks,
+  taskSubtasks,
   taskTags,
   type ProjectRow,
   type TagRow,
   type TaskRow,
 } from '@/db/schema';
 import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
+import type { SubtaskSummaryDto } from '@/validation/subtask.schema';
 import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@/validation/task.schema';
 
 type DbExecutor = PlanoraDatabase | Parameters<Parameters<PlanoraDatabase['transaction']>[0]>[0];
@@ -34,6 +36,7 @@ export interface EnrichedTaskRow {
   task: TaskRow;
   project: ProjectRow | null;
   tags: TagRow[];
+  subtaskSummary: SubtaskSummaryDto;
 }
 
 export type CreateTaskRepoResult =
@@ -123,7 +126,7 @@ async function validateOwnedTags(
   return found.length === uniqueIds.length;
 }
 
-async function hydrateTasksWithExecutor(
+export async function hydrateTasksWithExecutor(
   executor: DbExecutor,
   userId: string,
   taskRows: TaskRow[],
@@ -169,14 +172,33 @@ async function hydrateTasksWithExecutor(
     }
   }
 
+  const summaryMap = new Map<string, SubtaskSummaryDto>();
+  const summaryRows = await executor
+    .select({
+      taskId: taskSubtasks.taskId,
+      total: sql<number>`count(*)::int`,
+      completed: sql<number>`count(*) filter (where ${taskSubtasks.completed})::int`,
+    })
+    .from(taskSubtasks)
+    .where(and(inArray(taskSubtasks.taskId, taskIds), eq(taskSubtasks.userId, userId)))
+    .groupBy(taskSubtasks.taskId);
+
+  for (const row of summaryRows) {
+    summaryMap.set(row.taskId, {
+      total: row.total,
+      completed: row.completed,
+    });
+  }
+
   return taskRows.map((task) => ({
     task,
     project: task.projectId ? (projectMap.get(task.projectId) ?? null) : null,
     tags: tagMap.get(task.id) ?? [],
+    subtaskSummary: summaryMap.get(task.id) ?? { total: 0, completed: 0 },
   }));
 }
 
-async function hydrateSingleWithExecutor(
+export async function hydrateSingleWithExecutor(
   executor: DbExecutor,
   userId: string,
   row: TaskRow | undefined,

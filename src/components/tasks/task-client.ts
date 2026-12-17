@@ -4,6 +4,11 @@ import type {
   ProjectDto,
   UpdateProjectInput,
 } from '@/validation/project.schema';
+import type {
+  CreateSubtaskFormInput,
+  SubtaskDto,
+  UpdateSubtaskInput,
+} from '@/validation/subtask.schema';
 import type { CreateTagFormInput, TagDto, UpdateTagInput } from '@/validation/tag.schema';
 import type {
   CreateTaskFormInput,
@@ -16,6 +21,10 @@ import type {
 export const TRASH_URL = '/api/trash';
 export const PROJECTS_ALL_URL = '/api/projects?status=all';
 export const TAGS_URL = '/api/tags';
+
+export function buildSubtasksUrl(taskId: string): string {
+  return `/api/tasks/${taskId}/subtasks`;
+}
 
 export class TaskClientError extends Error {
   readonly code: string;
@@ -303,4 +312,59 @@ export async function deleteTagRequest(id: string): Promise<void> {
   if (!response.ok) {
     throw await parseErrorResponse(response);
   }
+}
+
+export interface SubtasksResponse {
+  task: TaskDto;
+  subtasks: SubtaskDto[];
+}
+
+export async function fetchSubtasks(url: string): Promise<SubtasksResponse> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as SubtasksResponse;
+}
+
+export async function createSubtaskRequest(
+  taskId: string,
+  input: CreateSubtaskFormInput,
+): Promise<{ subtask: SubtaskDto; task: TaskDto }> {
+  const response = await fetch(buildSubtasksUrl(taskId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as { subtask: SubtaskDto; task: TaskDto };
+}
+
+export async function updateSubtaskRequest(
+  taskId: string,
+  subtaskId: string,
+  input: UpdateSubtaskInput,
+): Promise<{ subtask: SubtaskDto; task: TaskDto }> {
+  const response = await fetch(`/api/tasks/${taskId}/subtasks/${subtaskId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as { subtask: SubtaskDto; task: TaskDto };
+}
+
+export async function deleteSubtaskRequest(taskId: string, subtaskId: string): Promise<TaskDto> {
+  const response = await fetch(`/api/tasks/${taskId}/subtasks/${subtaskId}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { task: TaskDto };
+  return data.task;
 }

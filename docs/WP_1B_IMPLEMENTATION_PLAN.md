@@ -394,12 +394,12 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 - **Prerequisites:** `WP-1B-02`, `D-046`, `PO-1B-EDGE-05` (manual parent-complete & reopen edge semantics).
 - **DB & Migration:** Create `task_subtasks` (`depth = 1`, no `parent_task_id`) + index -> generate & apply migration.
 - **Repository & Service:** `subtask.repository.ts`, `subtask.service.ts`; extend `taskService` DTOs with `subtaskSummary: { total, completed }` via single SQL aggregate query; automatically complete parent transactionally (`NFR-REL-002`) when all subtasks become completed (`D-046`), while allowing manual parent completion independently and keeping parent completed if a subtask is later reopened (`PO-1B-EDGE-05`). Enforce `50` subtasks/task (`PO-1B-EDGE-07`).
-- **API:** `GET/POST /api/tasks/:id/subtasks`, `PATCH/DELETE /api/tasks/:id/subtasks/:subtaskId`, `POST /api/tasks/:id/subtasks/reorder`.
-- **Frontend:** Subtask progress pill on `TaskItem.tsx`, inline checklist editor in `TaskFormDialog.tsx` / expandable task row with keyboard reordering.
-- **Tests:** Unit (`subtask.schema.test.ts`, `subtask.service.test.ts`), integration (2-user isolation, trashed parent rejection, reorder transaction atomicity, cascade on permanent delete).
-- **Security:** Reject mutations on trashed or foreign parent tasks (`404`); validate `reorder` array contains exact owned subtask IDs.
+- **API:** `GET/POST /api/tasks/:id/subtasks`, `PATCH/DELETE /api/tasks/:id/subtasks/:subtaskId` _(manual `POST .../reorder` deferred for Lean V1 per [WP_1B_04_IMPLEMENTATION_PLAN.md](WP_1B_04_IMPLEMENTATION_PLAN.md) §2.3)_.
+- **Frontend:** Subtask progress pill on `TaskItem.tsx`, inline checklist editor in `TaskFormDialog.tsx` / expandable task row with deterministic ordering (no drag-and-drop).
+- **Tests:** Unit (`subtask.schema.test.ts`, `subtask.service.test.ts`), integration (2-user isolation, trashed parent rejection, concurrent `Promise.all` completion consistency, 30-day purge & cascade on permanent delete).
+- **Security:** Reject mutations on trashed or foreign parent tasks (`404`); lock parent row with `SELECT ... FOR UPDATE` inside transactions.
 - **Deliverables:** Schema/migration, subtask repo/service/API/UI, tests, `docs/API.md`.
-- **Definition of Done:** Subtask CRUD + reorder + parent summary + isolation pass; trashing & restoring parent preserves subtasks.
+- **Definition of Done:** Subtask CRUD + deterministic ordering + parent summary + isolation pass; trashing & restoring parent preserves subtasks.
 - **Estimated Complexity:** **Medium**
 
 ---
@@ -479,7 +479,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 | `AC-1B-003` | Deleting a Project sets `tasks.project_id = NULL` on its tasks without deleting them; deleting a Tag removes `task_tags` rows without deleting tasks. | `FR-EXT-001` | `WP-1B-03` | Repo, Service, API | Integration cascade/unassign test |
 | `AC-1B-004` | Filtering `GET /api/tasks` by `projectId` or `tagId` returns only matching, active (`deleted_at IS NULL`), user-owned tasks within `< 300ms` p95 on 1,000 tasks (`NFR-PERF-001`). | `FR-EXT-001` | `WP-1B-03` | Repo, API | Integration query + seeded 1,000-task latency test |
 | `AC-1B-005` | Adding, toggling, renaming, and deleting a flat subtask (`depth = 1`, max `50`/task) succeeds for the task owner; completing the final pending subtask auto-completes the parent inside the same transaction (`D-046`); manual parent completion works independently and reopening a subtask does NOT reopen the parent (`PO-1B-EDGE-05`). | `FR-EXT-002` | `WP-1B-04` | Validation, Service, Repo, API | `subtask.service.test.ts`, `subtasks-api.test.ts` |
-| `AC-1B-006` | Reordering subtasks updates all `position` values atomically inside one transaction; invalid or partial ID lists fail with `400`/`404` leaving positions unchanged (`NFR-REL-002`). | `FR-EXT-002` | `WP-1B-04` | Service, Repo | Integration reorder atomicity test |
+| `AC-1B-006` | _(Deferred for Lean V1 per [WP_1B_04_IMPLEMENTATION_PLAN.md](WP_1B_04_IMPLEMENTATION_PLAN.md) §2.3)_ Deterministic `position ASC, created_at ASC, id ASC` ordering applies on subtask creation/listing; manual reorder endpoint/UI deferred. | `FR-EXT-002` | `WP-1B-04` | Service, Repo | Integration ordering test (`planora_test`) |
 | `AC-1B-007` | Subtasks on a soft-deleted task reject mutations (`404`), remain preserved while in Trash, and reappear intact upon task restore; permanent delete cascades them. | `FR-EXT-002`, `FR-EXT-005` | `WP-1B-04` | Repo, Service | Integration Trash + Subtask lifecycle test |
 | `AC-1B-008` | Home view renders Today's due tasks (`[startOfToday, startOfTomorrow)` in `APP_TIMEZONE`, plus separate Overdue section per `PO-1B-EDGE-06`) and keeps undated active tasks (`dueDate = null`) in a separate `Undated Tasks` section (`D-047`). | `FR-EXT-003` | `WP-1B-05` | `lib/dates`, Service, Repo, UI | `dates-period.test.ts`, integration Today/Home query test |
 | `AC-1B-009` | Date boundary helpers accurately resolve `23:59:59` vs `00:00:00` in `APP_TIMEZONE` and across 23h/25h DST transitions without ±1h drift. | `FR-EXT-003` | `WP-1B-05` | `lib/dates` | Unit DST boundary test (`Asia/Kolkata`, `America/New_York`) |

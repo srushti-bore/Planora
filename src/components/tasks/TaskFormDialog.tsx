@@ -16,6 +16,7 @@ import {
   type UpdateTaskInput,
 } from '@/validation/task.schema';
 import { getOrganizationColorStyle } from './organization-colors';
+import { SubtaskChecklist } from './SubtaskChecklist';
 import { TaskClientError } from './task-client';
 
 interface TaskFormDialogProps {
@@ -28,6 +29,7 @@ interface TaskFormDialogProps {
   onClose: () => void;
   onCreate: (input: CreateTaskFormInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
+  onTasksChanged?: () => Promise<void>;
 }
 
 interface TaskFormBodyProps {
@@ -39,6 +41,7 @@ interface TaskFormBodyProps {
   onClose: () => void;
   onCreate: (input: CreateTaskFormInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
+  onTasksChanged?: () => Promise<void>;
 }
 
 function haveSameStringMembers(a: string[], b: string[]): boolean {
@@ -58,6 +61,7 @@ function TaskFormBody({
   onClose,
   onCreate,
   onUpdate,
+  onTasksChanged,
 }: TaskFormBodyProps) {
   const isEditing = task !== null;
 
@@ -71,6 +75,7 @@ function TaskFormBody({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
     task ? task.tags.map((t) => t.id) : [],
   );
+  const [syncedCompleted, setSyncedCompleted] = useState(task?.completed ?? false);
   const [completed, setCompleted] = useState(task?.completed ?? false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -125,7 +130,7 @@ function TaskFormBody({
         if (dueIso !== (task.dueDate ?? null)) {
           patch.dueDate = dueIso;
         }
-        if (completed !== task.completed) {
+        if (completed !== syncedCompleted) {
           patch.completed = completed;
         }
         const normalizedProjectId = projectId ? projectId : null;
@@ -335,16 +340,30 @@ function TaskFormBody({
         )}
       </div>
 
-      {isEditing ? (
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-[var(--text-color)]">
-          <input
-            type="checkbox"
-            checked={completed}
-            onChange={(e) => setCompleted(e.target.checked)}
-            className="h-4 w-4 accent-[var(--scene-accent)]"
-          />
-          Completed
-        </label>
+      {isEditing && task ? (
+        <div className="space-y-3">
+          <div className="rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--card-alt-bg)]/35 p-3">
+            <SubtaskChecklist
+              taskId={task.id}
+              parentCompleted={syncedCompleted}
+              onTasksChanged={onTasksChanged}
+              onParentTaskUpdated={(updated) => {
+                setSyncedCompleted(updated.completed);
+                setCompleted(updated.completed);
+              }}
+            />
+          </div>
+
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-[var(--text-color)]">
+            <input
+              type="checkbox"
+              checked={completed}
+              onChange={(e) => setCompleted(e.target.checked)}
+              className="h-4 w-4 accent-[var(--scene-accent)]"
+            />
+            Completed
+          </label>
+        </div>
       ) : null}
 
       {fieldError || submitError ? (
@@ -378,6 +397,7 @@ export function TaskFormDialog({
   onClose,
   onCreate,
   onUpdate,
+  onTasksChanged,
 }: TaskFormDialogProps) {
   const titleId = useId();
 
@@ -399,6 +419,7 @@ export function TaskFormDialog({
           onClose={onClose}
           onCreate={onCreate}
           onUpdate={onUpdate}
+          onTasksChanged={onTasksChanged}
         />
       ) : null}
     </ModalDialog>

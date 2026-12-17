@@ -21,6 +21,7 @@ interface TaskListProps {
   onDelete: (task: TaskDto) => void;
   onSelectProject?: (projectId: string) => void;
   onSelectTag?: (tagId: string) => void;
+  onTasksChanged?: () => Promise<void>;
 }
 
 export function TaskList({
@@ -38,6 +39,7 @@ export function TaskList({
   onDelete,
   onSelectProject,
   onSelectTag,
+  onTasksChanged,
 }: TaskListProps) {
   if (isLoading) {
     return (
@@ -120,6 +122,7 @@ export function TaskList({
           onDelete={onDelete}
           onSelectProject={onSelectProject}
           onSelectTag={onSelectTag}
+          onTasksChanged={onTasksChanged}
         />
       ))}
     </ul>

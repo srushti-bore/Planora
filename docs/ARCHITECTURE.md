@@ -187,6 +187,21 @@ Index: unique `(user_id, lower(name))`.
 
 Primary Key: `(task_id, tag_id)`. Index: `(tag_id, task_id)`.
 
+### task_subtasks (`WP-1B-04` / `FR-EXT-002`, `D-046`)
+
+| Column     | Type                                            | Notes                                                  |
+| ---------- | ----------------------------------------------- | ------------------------------------------------------ |
+| id         | uuid PK                                         |                                                        |
+| task_id    | uuid not null FK -> tasks.id, on delete cascade | Parent task; max 50 subtasks (`PO-1B-EDGE-07`)         |
+| user_id    | text not null default `'local-user'`            | Ownership; used in every query                         |
+| title      | varchar(200) not null                           |                                                        |
+| completed  | boolean not null default false                  | Completing final subtask auto-completes parent         |
+| position   | integer not null default 0                      | Monotonic deterministic order (`position, created_at`) |
+| created_at | timestamptz default now()                       |                                                        |
+| updated_at | timestamptz default now()                       |                                                        |
+
+Indexes: `(user_id, task_id, position, created_at)`, `(task_id, completed)`.
+
 ### conversations (Phase 5)
 
 | Column                 | Type              | Notes                                        |

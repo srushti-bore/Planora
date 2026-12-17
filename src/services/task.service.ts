@@ -13,7 +13,7 @@ import type {
   UpdateTaskInput,
 } from '@/validation/task.schema';
 
-export function toTaskDto({ task, project, tags }: EnrichedTaskRow): TaskDto {
+export function toTaskDto({ task, project, tags, subtaskSummary }: EnrichedTaskRow): TaskDto {
   return {
     id: task.id,
     userId: task.userId,
@@ -25,6 +25,7 @@ export function toTaskDto({ task, project, tags }: EnrichedTaskRow): TaskDto {
     projectId: task.projectId ?? null,
     project: project ? toProjectSummaryDto(project) : null,
     tags: tags.map(toTagSummaryDto),
+    subtaskSummary,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
   };

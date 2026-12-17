@@ -137,7 +137,7 @@ export function TrashView({
                       {task.description}
                     </p>
                   ) : null}
-                  {task.project || task.tags.length > 0 ? (
+                  {task.project || task.tags.length > 0 || task.subtaskSummary.total > 0 ? (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {task.project ? (
                         <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-color)]">
@@ -168,6 +168,11 @@ export function TrashView({
                           </span>
                         );
                       })}
+                      {task.subtaskSummary.total > 0 ? (
+                        <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-color)]">
+                          {task.subtaskSummary.completed}/{task.subtaskSummary.total} subtasks
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
                   <p className="mt-1 text-xs text-[var(--muted-color)]">

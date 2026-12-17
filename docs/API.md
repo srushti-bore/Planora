@@ -1,6 +1,6 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`).  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists).  
 **Base URL:** `http://localhost:3000`  
 **User Scoping:** All `/api/tasks*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
@@ -75,6 +75,10 @@ Returns application and PostgreSQL connection health.
   "projectId": null,
   "project": null,
   "tags": [],
+  "subtaskSummary": {
+    "total": 0,
+    "completed": 0
+  },
   "createdAt": "2026-12-16T10:00:00.000Z",
   "updatedAt": "2026-12-16T10:00:00.000Z"
 }
@@ -223,6 +227,10 @@ Extends `TaskDto` with Trash retention metadata:
   "projectId": null,
   "project": null,
   "tags": [],
+  "subtaskSummary": {
+    "total": 0,
+    "completed": 0
+  },
   "createdAt": "2026-12-16T10:00:00.000Z",
   "updatedAt": "2026-12-16T10:00:00.000Z",
   "deletedAt": "2026-12-16T12:00:00.000Z",
@@ -275,6 +283,69 @@ Idempotently attach up to 20 total owned tags to an active task (`WP-1B-03`, `FR
 Detach a single owned tag from an active task (idempotent if already detached).
 
 - **Path Parameters:** `id` (Task UUID), `tagId` (Tag UUID)
+- **Responses:**
+  - `200 OK`: `{ "task": TaskDto }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND`
+
+---
+
+## Subtasks (`WP-1B-04` / `FR-EXT-002`, `D-046`, `PO-1B-EDGE-05`)
+
+> Note: Flat checklist (`depth = 1`, max `50` subtasks/task). Subtasks render deterministically ordered by `(position ASC, createdAt ASC, id ASC)`. Completing the last pending subtask auto-completes the parent transactionally (`D-046`); reopening a subtask does not reopen the parent (`PO-1B-EDGE-05`).
+
+### Subtask Resource (`SubtaskDto`)
+
+```json
+{
+  "id": "423e4567-e89b-42d3-a456-426614174000",
+  "taskId": "123e4567-e89b-42d3-a456-426614174000",
+  "userId": "local-user",
+  "title": "Draft database migration",
+  "completed": false,
+  "position": 0,
+  "createdAt": "2026-12-17T10:00:00.000Z",
+  "updatedAt": "2026-12-17T10:00:00.000Z"
+}
+```
+
+### `GET /api/tasks/:id/subtasks`
+
+List ordered subtasks for an active owned parent task.
+
+- **Path Parameter:** `id` (Task UUID)
+- **Responses:**
+  - `200 OK`: `{ "task": TaskDto, "subtasks": SubtaskDto[] }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND` (parent task missing, trashed, or owned by another user)
+
+### `POST /api/tasks/:id/subtasks`
+
+Add a subtask to an active owned parent task (max `50` subtasks per task).
+
+- **Path Parameter:** `id` (Task UUID)
+- **Request Body:** `{ "title": "Draft database migration" }` (trimmed, 1–200 chars)
+- **Responses:**
+  - `201 Created`: `{ "subtask": SubtaskDto, "task": TaskDto }`
+  - `400 Bad Request`: `VALIDATION_ERROR` (invalid title or `>= 50` subtasks reached)
+  - `404 Not Found`: `NOT_FOUND` (missing, trashed, foreign parent, or `subtaskId` passed as `:id`)
+
+### `PATCH /api/tasks/:id/subtasks/:subtaskId`
+
+Partially update a subtask (`title` and/or `completed`). Idempotent; completing the last remaining incomplete subtask auto-completes the parent inside the same `FOR UPDATE`-locked transaction.
+
+- **Path Parameters:** `id` (Task UUID), `subtaskId` (Subtask UUID)
+- **Request Body (at least one field):** `{ "title"?: string, "completed"?: boolean }`
+- **Responses:**
+  - `200 OK`: `{ "subtask": SubtaskDto, "task": TaskDto }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND`
+
+### `DELETE /api/tasks/:id/subtasks/:subtaskId`
+
+Delete a single subtask from an active parent task's checklist.
+
+- **Path Parameters:** `id` (Task UUID), `subtaskId` (Subtask UUID)
 - **Responses:**
   - `200 OK`: `{ "task": TaskDto }`
   - `400 Bad Request`: `VALIDATION_ERROR`

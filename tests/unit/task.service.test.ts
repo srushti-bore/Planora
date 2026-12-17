@@ -28,6 +28,7 @@ function makeEnrichedTask(overrides: Partial<TaskRow> = {}): EnrichedTaskRow {
     task: makeTaskRow(overrides),
     project: null,
     tags: [],
+    subtaskSummary: { total: 0, completed: 0 },
   };
 }
 
@@ -55,6 +56,7 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
     expect(result.priority).toBe('HIGH');
     expect(result.projectId).toBeNull();
     expect(result.tags).toEqual([]);
+    expect(result.subtaskSummary).toEqual({ total: 0, completed: 0 });
     expect(result.createdAt).toBe('2026-12-16T10:00:00.000Z');
   });
 

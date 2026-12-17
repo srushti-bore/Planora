@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { projectIdSchema, type ProjectSummaryDto } from './project.schema';
+import type { SubtaskSummaryDto } from './subtask.schema';
 import { tagIdSchema, taskTagIdsSchema, type TagSummaryDto } from './tag.schema';
 
 export const taskPrioritySchema = z.enum(['LOW', 'MEDIUM', 'HIGH']);
@@ -107,6 +108,7 @@ export interface TaskDto {
   projectId: string | null;
   project: ProjectSummaryDto | null;
   tags: TagSummaryDto[];
+  subtaskSummary: SubtaskSummaryDto;
   createdAt: string;
   updatedAt: string;
 }

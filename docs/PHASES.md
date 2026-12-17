@@ -67,7 +67,7 @@ Overview:
 - [x] `WP-1B-01`: Governance alignment & Dark Mode closure (`D-040`, `FR-EXT-007` dark mode) _(verified in Chrome across System/Light/Dark, reload persistence, and all 4 periods; unit/integration/build pass; `TD-TEST-002` tracks automated coverage instrumentation)_
 - [x] `WP-1B-02`: Soft-delete foundation, Trash & Undo (`D-049`, `FR-EXT-005`) _(verified with migration `0001_spicy_fixer.sql` on `planora_test` & `planora_dev`, 30 unit + 9 integration tests, `lint`/`typecheck`/`build`, and Chrome DevTools desktop/360px Light & Dark checks)_
 - [x] `WP-1B-03`: Projects & Tags organization (`D-045`, `FR-EXT-001`) _(verified with migration `0002_purple_skin.sql` on `planora_test` & `planora_dev`, 42 unit + 13 integration tests including 1,000-task latency check, `lint`/`typecheck`/`build`, and Chrome DevTools desktop/360px Light & Dark checks)_
-- [ ] `WP-1B-04`: Subtasks & flat checklists (`D-046`, `FR-EXT-002`)
+- [x] `WP-1B-04`: Subtasks & flat checklists (`D-046`, `FR-EXT-002`) _(verified with migration `0003_loud_toxin.sql` on `planora_test` & `planora_dev`, 50 unit + 20 integration tests including `Promise.all` concurrent completion/cap & 1,000-task latency check, `lint`/`typecheck`/`build`, and Chrome DevTools 360px–1440px Light/Dark/Night checks)_
 - [ ] `WP-1B-05`: Today & Upcoming views (`D-047`, `FR-EXT-003`)
 - [ ] `WP-1B-06`: Bulk select, complete & safe Move-to-Trash (`D-048`, `FR-EXT-004`)
 - [ ] `WP-1B-07`: Recurring tasks engine (`D-050`, `FR-EXT-006`)
