@@ -16,6 +16,7 @@ export const taskSortOrderSchema = z.enum(['asc', 'desc']);
 export type TaskSortOrder = z.infer<typeof taskSortOrderSchema>;
 
 export const UPCOMING_HORIZON_DAYS = 14;
+export const MAX_BULK_BATCH = 100;
 
 export const taskIdSchema = z.string().uuid('Invalid task ID format');
 
@@ -112,6 +113,17 @@ export const upcomingTasksQuerySchema = z
 
 export type UpcomingTasksQuery = z.infer<typeof upcomingTasksQuerySchema>;
 
+export const bulkTaskIdsSchema = z
+  .object({
+    taskIds: z
+      .array(taskIdSchema)
+      .min(1, 'Select at least one task')
+      .max(MAX_BULK_BATCH, `Cannot process more than ${MAX_BULK_BATCH} tasks in a single request`),
+  })
+  .strict();
+
+export type BulkTaskIdsInput = z.infer<typeof bulkTaskIdsSchema>;
+
 export interface TaskDto {
   id: string;
   userId: string;
@@ -158,4 +170,20 @@ export interface UpcomingTasksResponseDto {
     days: number;
   };
   groups: UpcomingDayGroupDto[];
+}
+
+export interface BulkCompleteTasksResponseDto {
+  tasks: TaskDto[];
+  updatedCount: number;
+}
+
+export interface BulkTrashTasksResponseDto {
+  trashedIds: string[];
+  count: number;
+  expiresAt: string;
+}
+
+export interface BulkRestoreTasksResponseDto {
+  tasks: TaskDto[];
+  count: number;
 }

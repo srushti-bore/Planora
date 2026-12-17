@@ -1,6 +1,6 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists) + Phase 1B `WP-1B-05` (`Today` & `Upcoming`).  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists) + Phase 1B `WP-1B-05` (`Today` & `Upcoming`) + Phase 1B `WP-1B-06` (`Bulk Operations`).  
 **Base URL:** `http://localhost:3000`  
 **User Scoping:** All `/api/tasks*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
@@ -263,6 +263,46 @@ Returns active tasks falling within the fixed `14`-day inclusive horizon (`Day +
     }
     ```
   - `400 Bad Request`: `VALIDATION_ERROR` (invalid query parameter or disallowed parameter such as `days=30`)
+
+---
+
+## Bulk Operations (`WP-1B-06` / `FR-EXT-004`, `D-048`, `PO-1B-EDGE-07`, `PO-1B-06-01`, `PO-1B-06-02`)
+
+> Note: Permanent bulk deletion (`bulk-delete` / Empty Trash) is prohibited in Phase 1B (`D-048`, `FR-SAFE-001`). Every bulk endpoint enforces `1..100` valid UUIDs on the raw `taskIds` array (`bulkTaskIdsSchema.strict()`), deduplicates internally, locks sorted rows (`ORDER BY id ASC FOR UPDATE`) inside `db.transaction()`, and fails atomically (`404 NOT_FOUND`, `0` rows modified) if any requested ID is missing, foreign-owned, or ineligible.
+
+### `POST /api/tasks/bulk-complete`
+
+Idempotently marks `1..100` active owned tasks completed inside an atomic transaction without modifying child `task_subtasks` (`PO-1B-EDGE-05`).
+
+- **Request Body:** `{ "taskIds": ["<uuid>", ...] }` (`1..100` valid UUIDs, `.strict()`)
+- **Responses:**
+  - `200 OK`: `{ "tasks": TaskDto[], "updatedCount": number }`
+  - `400 Bad Request`: `VALIDATION_ERROR` (`0` IDs, `> 100` IDs including duplicates, malformed UUID, unknown keys)
+  - `404 Not Found`: `NOT_FOUND` (any ID missing, trashed, or owned by another user — `0` rows modified)
+
+---
+
+### `POST /api/tasks/bulk-trash`
+
+Atomically soft-deletes (`deleted_at = now`) `1..100` active owned tasks (`D-048`, `D-049`), preserving `project_id`, `task_tags`, and `task_subtasks`.
+
+- **Request Body:** `{ "taskIds": ["<uuid>", ...] }` (`1..100` valid UUIDs, `.strict()`)
+- **Responses:**
+  - `200 OK`: `{ "trashedIds": string[], "count": number, "expiresAt": string }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND` (any ID missing, already trashed, or owned by another user — `0` rows modified)
+
+---
+
+### `POST /api/tasks/bulk-restore`
+
+Atomically restores `1..100` owned tasks from Trash within the 30-day retention window (`PO-1B-06-02`; idempotent if an owned task is already active) and runs per-user lazy expiry purge on older Trash items.
+
+- **Request Body:** `{ "taskIds": ["<uuid>", ...] }` (`1..100` valid UUIDs, `.strict()`)
+- **Responses:**
+  - `200 OK`: `{ "tasks": TaskDto[], "count": number }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND` (any ID missing, expired `> 30` days, or owned by another user — `0` rows restored)
 
 ---
 

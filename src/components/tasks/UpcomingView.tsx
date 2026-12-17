@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import type { ProjectDto } from '@/validation/project.schema';
 import type { TagDto } from '@/validation/tag.schema';
@@ -17,6 +18,11 @@ interface UpcomingViewProps {
   isLoading: boolean;
   errorMessage: string | null;
   pendingTaskId: string | null;
+  selectionMode?: boolean;
+  selectedTaskIds?: ReadonlySet<string>;
+  selectionBar?: ReactNode;
+  onToggleSelectionMode?: () => void;
+  onToggleSelectTask?: (task: TaskDto) => void;
   onProjectChange: (projectId: string) => void;
   onTagChange: (tagId: string) => void;
   onToggleIncludeCompleted: () => void;
@@ -42,6 +48,11 @@ export function UpcomingView({
   isLoading,
   errorMessage,
   pendingTaskId,
+  selectionMode = false,
+  selectedTaskIds,
+  selectionBar,
+  onToggleSelectionMode,
+  onToggleSelectTask,
   onProjectChange,
   onTagChange,
   onToggleIncludeCompleted,
@@ -77,6 +88,11 @@ export function UpcomingView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {totalCount > 0 && onToggleSelectionMode ? (
+            <Button variant="ghost" size="sm" onClick={onToggleSelectionMode}>
+              {selectionMode ? 'Done' : 'Select'}
+            </Button>
+          ) : null}
           <button
             type="button"
             aria-pressed={includeCompleted}
@@ -153,6 +169,8 @@ export function UpcomingView({
         </div>
       </div>
 
+      {selectionBar}
+
       {isLoading || errorMessage || groups.length === 0 ? (
         <section
           aria-label="Upcoming tasks"
@@ -201,8 +219,11 @@ export function UpcomingView({
                   isLoading={false}
                   errorMessage={null}
                   pendingTaskId={pendingTaskId}
+                  selectionMode={selectionMode}
+                  selectedTaskIds={selectedTaskIds}
                   emptyVariant="upcoming"
                   onRetry={onRetry}
+                  onToggleSelectTask={onToggleSelectTask}
                   onToggleComplete={onToggleComplete}
                   onEdit={onEdit}
                   onDelete={onDelete}

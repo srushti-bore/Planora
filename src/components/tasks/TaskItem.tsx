@@ -10,6 +10,9 @@ interface TaskItemProps {
   task: TaskDto;
   timeZone: string;
   isPendingAction?: boolean;
+  selectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (task: TaskDto) => void;
   onToggleComplete: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
@@ -40,6 +43,9 @@ export function TaskItem({
   task,
   timeZone,
   isPendingAction = false,
+  selectionMode = false,
+  isSelected = false,
+  onToggleSelect,
   onToggleComplete,
   onEdit,
   onDelete,
@@ -59,13 +65,45 @@ export function TaskItem({
   return (
     <li
       className={`group flex flex-col gap-2 rounded-[var(--radius-md)] border px-3 py-2.5 transition-colors duration-150 ${
-        overdue
-          ? 'border-[var(--overdue-border)] bg-[var(--overdue-bg)]/35'
-          : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--card-alt-bg)]/60'
+        isSelected
+          ? 'border-[var(--scene-accent)] bg-[var(--card-alt-bg)]/70'
+          : overdue
+            ? 'border-[var(--overdue-border)] bg-[var(--overdue-bg)]/35'
+            : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--card-alt-bg)]/60'
       } ${isPendingAction ? 'opacity-60' : ''}`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between xl:flex-nowrap">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:min-w-[180px] sm:basis-[180px] sm:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-2 sm:min-w-[180px] sm:basis-[180px] sm:items-center">
+          {selectionMode ? (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={isSelected}
+              onClick={() => onToggleSelect?.(task)}
+              disabled={isPendingAction}
+              aria-label={isSelected ? `Deselect "${task.title}"` : `Select "${task.title}"`}
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--scene-accent)] sm:min-h-[36px] sm:min-w-[36px]"
+            >
+              <span
+                className={`flex h-5 w-5 items-center justify-center rounded-[6px] border-2 transition-colors ${
+                  isSelected
+                    ? 'border-[var(--scene-accent)] bg-[var(--scene-accent)] text-white'
+                    : 'border-[var(--scene-accent)]/70 bg-transparent text-transparent hover:border-[var(--scene-accent)]'
+                }`}
+              >
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                  <path
+                    d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={() => onToggleComplete(task)}

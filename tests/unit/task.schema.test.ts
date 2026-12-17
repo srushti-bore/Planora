@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_BULK_BATCH,
   UPCOMING_HORIZON_DAYS,
+  bulkTaskIdsSchema,
   createTaskSchema,
   listTasksQuerySchema,
   listTrashQuerySchema,
@@ -70,5 +72,26 @@ describe('Task Zod validation schemas (FR-TASK-008)', () => {
     expect(upcomingTasksQuerySchema.safeParse({ days: '15' }).success).toBe(false);
     expect(upcomingTasksQuerySchema.safeParse({ days: '30' }).success).toBe(false);
     expect(upcomingTasksQuerySchema.safeParse({ includeCompleted: 'yes' }).success).toBe(false);
+  });
+
+  it('validates bulkTaskIdsSchema bounds, UUIDs, duplicates, and strict shape (FR-EXT-004, PO-1B-EDGE-07)', () => {
+    expect(MAX_BULK_BATCH).toBe(100);
+    const id = '123e4567-e89b-42d3-a456-426614174000';
+
+    expect(bulkTaskIdsSchema.parse({ taskIds: [id] })).toEqual({ taskIds: [id] });
+    expect(
+      bulkTaskIdsSchema.parse({
+        taskIds: Array.from(
+          { length: 100 },
+          (_, i) => `123e4567-e89b-42d3-a456-${String(i).padStart(12, '0')}`,
+        ),
+      }).taskIds,
+    ).toHaveLength(100);
+
+    // Reject empty array, >100 items (even duplicates), invalid UUID, and extra keys
+    expect(bulkTaskIdsSchema.safeParse({ taskIds: [] }).success).toBe(false);
+    expect(bulkTaskIdsSchema.safeParse({ taskIds: Array(101).fill(id) }).success).toBe(false);
+    expect(bulkTaskIdsSchema.safeParse({ taskIds: ['not-a-uuid'] }).success).toBe(false);
+    expect(bulkTaskIdsSchema.safeParse({ taskIds: [id], forceDelete: true }).success).toBe(false);
   });
 });

@@ -67,6 +67,20 @@ export type RemoveTaskTagRepoResult =
   | { status: 'task_not_found' }
   | { status: 'tag_not_found' };
 
+export type BulkCompleteRepoResult =
+  { status: 'ok'; rows: EnrichedTaskRow[]; updatedCount: number } | { status: 'not_found' };
+
+export type BulkTrashRepoResult = { status: 'ok'; trashedIds: string[] } | { status: 'not_found' };
+
+export type BulkRestoreRepoResult =
+  { status: 'ok'; rows: EnrichedTaskRow[] } | { status: 'not_found' };
+
+function prepareBulkIds(taskIds: string[]): { uniqueIds: string[]; sortedIds: string[] } {
+  const uniqueIds = Array.from(new Set(taskIds));
+  const sortedIds = [...uniqueIds].sort();
+  return { uniqueIds, sortedIds };
+}
+
 function activeTaskCondition(userId: string): SQL {
   const cond = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
   if (!cond) {
@@ -744,6 +758,172 @@ export const taskRepository = {
         .returning({ id: tasks.id });
 
       return deleted.length > 0;
+    });
+  },
+
+  async completeMany(
+    userId: string,
+    taskIds: string[],
+    now: Date = new Date(),
+  ): Promise<BulkCompleteRepoResult> {
+    const { uniqueIds, sortedIds } = prepareBulkIds(taskIds);
+    if (sortedIds.length === 0) {
+      return { status: 'not_found' };
+    }
+
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      // Lock rows in lexicographical ID order to prevent deadlocks across overlapping batches.
+      const lockedRows = await tx
+        .select()
+        .from(tasks)
+        .where(and(activeTaskCondition(userId), inArray(tasks.id, sortedIds)))
+        .orderBy(asc(tasks.id))
+        .for('update');
+
+      if (lockedRows.length !== sortedIds.length) {
+        return { status: 'not_found' };
+      }
+
+      const rowById = new Map<string, TaskRow>(lockedRows.map((row) => [row.id, row]));
+      const pendingIds = lockedRows.filter((row) => !row.completed).map((row) => row.id);
+
+      if (pendingIds.length > 0) {
+        const updatedRows = await tx
+          .update(tasks)
+          .set({
+            completed: true,
+            updatedAt: now,
+          })
+          .where(and(activeTaskCondition(userId), inArray(tasks.id, pendingIds)))
+          .returning();
+
+        for (const row of updatedRows) {
+          rowById.set(row.id, row);
+        }
+      }
+
+      const orderedRows = uniqueIds
+        .map((id) => rowById.get(id))
+        .filter((row): row is TaskRow => row !== undefined);
+      const hydrated = await hydrateTasksWithExecutor(tx, userId, orderedRows);
+
+      return {
+        status: 'ok',
+        rows: hydrated,
+        updatedCount: pendingIds.length,
+      };
+    });
+  },
+
+  async softDeleteMany(
+    userId: string,
+    taskIds: string[],
+    now: Date = new Date(),
+  ): Promise<BulkTrashRepoResult> {
+    const { uniqueIds, sortedIds } = prepareBulkIds(taskIds);
+    if (sortedIds.length === 0) {
+      return { status: 'not_found' };
+    }
+
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      const lockedRows = await tx
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(activeTaskCondition(userId), inArray(tasks.id, sortedIds)))
+        .orderBy(asc(tasks.id))
+        .for('update');
+
+      if (lockedRows.length !== sortedIds.length) {
+        return { status: 'not_found' };
+      }
+
+      const updated = await tx
+        .update(tasks)
+        .set({
+          deletedAt: now,
+          updatedAt: now,
+        })
+        .where(and(activeTaskCondition(userId), inArray(tasks.id, sortedIds)))
+        .returning({ id: tasks.id });
+
+      if (updated.length !== sortedIds.length) {
+        throw new Error('Concurrent modification detected during bulk soft-delete');
+      }
+
+      const updatedSet = new Set(updated.map((row) => row.id));
+      return {
+        status: 'ok',
+        trashedIds: uniqueIds.filter((id) => updatedSet.has(id)),
+      };
+    });
+  },
+
+  async restoreMany(
+    userId: string,
+    taskIds: string[],
+    cutoff: Date,
+    now: Date = new Date(),
+  ): Promise<BulkRestoreRepoResult> {
+    const { uniqueIds, sortedIds } = prepareBulkIds(taskIds);
+    if (sortedIds.length === 0) {
+      return { status: 'not_found' };
+    }
+
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      const lockedRows = await tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), inArray(tasks.id, sortedIds)))
+        .orderBy(asc(tasks.id))
+        .for('update');
+
+      const allEligible =
+        lockedRows.length === sortedIds.length &&
+        lockedRows.every((row) => row.deletedAt === null || row.deletedAt > cutoff);
+
+      if (!allEligible) {
+        return { status: 'not_found' };
+      }
+
+      const rowById = new Map<string, TaskRow>(lockedRows.map((row) => [row.id, row]));
+      const trashedIds = lockedRows.filter((row) => row.deletedAt !== null).map((row) => row.id);
+
+      if (trashedIds.length > 0) {
+        const restoredRows = await tx
+          .update(tasks)
+          .set({
+            deletedAt: null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(tasks.userId, userId),
+              inArray(tasks.id, trashedIds),
+              isNotNull(tasks.deletedAt),
+              gt(tasks.deletedAt, cutoff),
+            ),
+          )
+          .returning();
+
+        for (const row of restoredRows) {
+          rowById.set(row.id, row);
+        }
+      }
+
+      await purgeExpiredTrashWithExecutor(tx, userId, cutoff);
+
+      const orderedRows = uniqueIds
+        .map((id) => rowById.get(id))
+        .filter((row): row is TaskRow => row !== undefined);
+      const hydrated = await hydrateTasksWithExecutor(tx, userId, orderedRows);
+
+      return {
+        status: 'ok',
+        rows: hydrated,
+      };
     });
   },
 };

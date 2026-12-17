@@ -14,7 +14,11 @@ import { toProjectSummaryDto } from '@/services/project.service';
 import { toTagSummaryDto } from '@/services/tag.service';
 import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
 import {
+  MAX_BULK_BATCH,
   UPCOMING_HORIZON_DAYS,
+  type BulkCompleteTasksResponseDto,
+  type BulkRestoreTasksResponseDto,
+  type BulkTrashTasksResponseDto,
   type CreateTaskInput,
   type ListTasksQuery,
   type ListTrashQuery,
@@ -26,6 +30,19 @@ import {
   type UpcomingTasksResponseDto,
   type UpdateTaskInput,
 } from '@/validation/task.schema';
+
+function normalizeBulkTaskIds(taskIds: string[]): string[] {
+  if (taskIds.length > MAX_BULK_BATCH) {
+    throw new ValidationError(
+      `Cannot process more than ${MAX_BULK_BATCH} tasks in a single request`,
+    );
+  }
+  const uniqueIds = Array.from(new Set(taskIds));
+  if (uniqueIds.length === 0) {
+    throw new ValidationError('Select at least one task');
+  }
+  return uniqueIds;
+}
 
 export function toTaskDto({ task, project, tags, subtaskSummary }: EnrichedTaskRow): TaskDto {
   return {
@@ -267,5 +284,56 @@ export const taskService = {
     if (!deleted) {
       throw new NotFoundError('Task not found');
     }
+  },
+
+  async bulkComplete(
+    userId: string,
+    taskIds: string[],
+    now: Date = nowUtc(),
+  ): Promise<BulkCompleteTasksResponseDto> {
+    const uniqueIds = normalizeBulkTaskIds(taskIds);
+    const result = await taskRepository.completeMany(userId, uniqueIds, now);
+    if (result.status === 'not_found') {
+      throw new NotFoundError('One or more tasks were not found');
+    }
+    return {
+      tasks: result.rows.map(toTaskDto),
+      updatedCount: result.updatedCount,
+    };
+  },
+
+  async bulkTrash(
+    userId: string,
+    taskIds: string[],
+    now: Date = nowUtc(),
+  ): Promise<BulkTrashTasksResponseDto> {
+    const uniqueIds = normalizeBulkTaskIds(taskIds);
+    const result = await taskRepository.softDeleteMany(userId, uniqueIds, now);
+    if (result.status === 'not_found') {
+      throw new NotFoundError('One or more tasks were not found');
+    }
+    return {
+      trashedIds: result.trashedIds,
+      count: result.trashedIds.length,
+      expiresAt: getTrashExpiresAt(now).toISOString(),
+    };
+  },
+
+  async bulkRestore(
+    userId: string,
+    taskIds: string[],
+    now: Date = nowUtc(),
+  ): Promise<BulkRestoreTasksResponseDto> {
+    const uniqueIds = normalizeBulkTaskIds(taskIds);
+    const cutoff = getTrashCutoffDate(now);
+    const result = await taskRepository.restoreMany(userId, uniqueIds, cutoff, now);
+    if (result.status === 'not_found') {
+      throw new NotFoundError('One or more tasks were not found');
+    }
+    const dtos = result.rows.map(toTaskDto);
+    return {
+      tasks: dtos,
+      count: dtos.length,
+    };
   },
 };

@@ -421,7 +421,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 
 ### `WP-1B-05`: Today & Upcoming Time-Aware Views
 
-- **Status:** Implemented locally — awaiting Product Owner review (plans approved with `PO-1B-05-01`, `PO-1B-05-02` in [WP_1B_05_IMPLEMENTATION_PLAN.md](WP_1B_05_IMPLEMENTATION_PLAN.md)).
+- **Status:** Implemented, verified, committed, and pushed (`d12fb0e`, `2026-12-17`). Plans approved with `PO-1B-05-01` & `PO-1B-05-02` in [WP_1B_05_IMPLEMENTATION_PLAN.md](WP_1B_05_IMPLEMENTATION_PLAN.md).
 - **Objective:** Implement `APP_TIMEZONE`-accurate Today (on Home + Overdue handling) with a separate `Undated Tasks` section (`D-047`), Upcoming grouped view, and fix date-filter timezone alignment.
 - **Included `FR-EXT`:** `FR-EXT-003`.
 - **Prerequisites:** `WP-1B-02`, `D-047`. (Integrates cleanly with `WP-1B-03` & `WP-1B-04` badges if already present.)
@@ -439,12 +439,13 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 
 ### `WP-1B-06`: Bulk Select, Complete & Safe Bulk Move-to-Trash
 
+- **Status:** Implemented locally (`PO-1B-06-01` & `PO-1B-06-02`) per [WP_1B_06_IMPLEMENTATION_PLAN.md](WP_1B_06_IMPLEMENTATION_PLAN.md) — **READY FOR PRODUCT OWNER ACCEPTANCE** (not yet committed).
 - **Objective:** Enable multi-select task operations (Bulk Complete and Bulk Move-to-Trash only per `D-048`; permanent bulk deletion remains deferred to Phase 6).
 - **Included `FR-EXT`:** `FR-EXT-004`.
-- **Prerequisites:** `WP-1B-02` (`FR-EXT-005` Trash), `D-048`, `PO-1B-EDGE-07` (`MAX_BULK_BATCH`).
+- **Prerequisites:** `WP-1B-02` (`FR-EXT-005` Trash), `D-048`, `PO-1B-EDGE-07` (`MAX_BULK_BATCH`), `PO-1B-06-01`, `PO-1B-06-02`.
 - **DB & Migration:** None (uses `WP-1B-02` `deleted_at`).
-- **Repository & Service:** `taskRepository.completeMany` & `softDeleteMany` inside `db.transaction` verifying `ownedActiveCount === uniqueIds.length` before updating (`NFR-REL-002`).
-- **API:** `POST /api/tasks/bulk-complete`, `POST /api/tasks/bulk-trash` (bounded batch limit validated by Zod). Permanent `bulk-delete` is NOT implemented in Phase 1B (`D-048`, `FR-SAFE-001`).
+- **Repository & Service:** `taskRepository.completeMany`, `softDeleteMany`, and `restoreMany` inside `db.transaction` verifying sorted-lock ownership before updating (`NFR-REL-002`).
+- **API:** `POST /api/tasks/bulk-complete`, `POST /api/tasks/bulk-trash`, `POST /api/tasks/bulk-restore` (`1..100` UUID limit validated by Zod). Permanent `bulk-delete` is NOT implemented in Phase 1B (`D-048`, `FR-SAFE-001`).
 - **Frontend:** Multi-select mode toggle & checkboxes on `TaskItem.tsx`, sticky bulk toolbar, `ConfirmDialog` listing item count and sample titles before Bulk Move-to-Trash, SWR revalidation.
 - **Tests:** Unit (batch bounds, deduplication, atomic rollback on partial foreign IDs), integration (2-user atomic rejection `404` with zero side effects, idempotent bulk complete).
 - **Security:** All-or-nothing ownership check prevents partial cross-user oracle; batch size cap prevents DoS; no unconfirmed permanent bulk deletion (`FR-SAFE-001`).

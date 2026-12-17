@@ -363,4 +363,68 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
     expect(res.groups[0]?.label).toBe('Tomorrow — Fri, Dec 18');
     expect(res.groups[1]?.label).toBe('Thu, Dec 31');
   });
+
+  it('deduplicates IDs and delegates bulkComplete idempotently (FR-EXT-004, PO-1B-EDGE-07)', async () => {
+    const id1 = '11111111-1111-4111-8111-111111111111';
+    const id2 = '22222222-2222-4222-8222-222222222222';
+    const now = new Date('2026-12-17T10:00:00.000Z');
+    const row1 = makeEnrichedTask({ id: id1, completed: true, updatedAt: now });
+    const row2 = makeEnrichedTask({ id: id2, completed: true, updatedAt: now });
+
+    const spy = vi
+      .spyOn(taskRepository, 'completeMany')
+      .mockResolvedValueOnce({ status: 'ok', rows: [row1, row2], updatedCount: 1 })
+      .mockResolvedValueOnce({ status: 'not_found' });
+
+    const res = await taskService.bulkComplete('local-user', [id1, id2, id1], now);
+    expect(spy).toHaveBeenCalledWith('local-user', [id1, id2], now);
+    expect(res.updatedCount).toBe(1);
+    expect(res.tasks.map((t) => t.id)).toEqual([id1, id2]);
+
+    await expect(taskService.bulkComplete('other-user', [id1], now)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await expect(taskService.bulkComplete('local-user', [], now)).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+  });
+
+  it('bulk-trashes active tasks with 30-day expiry and restores atomically (D-048, PO-1B-06-02)', async () => {
+    const id1 = '11111111-1111-4111-8111-111111111111';
+    const id2 = '22222222-2222-4222-8222-222222222222';
+    const now = new Date('2026-12-17T12:00:00.000Z');
+    const expectedCutoff = new Date('2026-11-17T12:00:00.000Z');
+
+    const trashSpy = vi
+      .spyOn(taskRepository, 'softDeleteMany')
+      .mockResolvedValueOnce({ status: 'ok', trashedIds: [id1, id2] })
+      .mockResolvedValueOnce({ status: 'not_found' });
+
+    const trashRes = await taskService.bulkTrash('local-user', [id1, id2, id1], now);
+    expect(trashSpy).toHaveBeenCalledWith('local-user', [id1, id2], now);
+    expect(trashRes).toEqual({
+      trashedIds: [id1, id2],
+      count: 2,
+      expiresAt: '2027-01-16T12:00:00.000Z',
+    });
+
+    await expect(taskService.bulkTrash('other-user', [id1], now)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+
+    const restored1 = makeEnrichedTask({ id: id1, deletedAt: null, updatedAt: now });
+    const restoreSpy = vi
+      .spyOn(taskRepository, 'restoreMany')
+      .mockResolvedValueOnce({ status: 'ok', rows: [restored1] })
+      .mockResolvedValueOnce({ status: 'not_found' });
+
+    const restoreRes = await taskService.bulkRestore('local-user', [id1, id1], now);
+    expect(restoreSpy).toHaveBeenCalledWith('local-user', [id1], expectedCutoff, now);
+    expect(restoreRes.count).toBe(1);
+    expect(restoreRes.tasks.map((t) => t.id)).toEqual([id1]);
+
+    await expect(taskService.bulkRestore('local-user', [id1], now)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
 });

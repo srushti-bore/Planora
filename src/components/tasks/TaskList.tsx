@@ -13,10 +13,13 @@ interface TaskListProps {
   isLoading: boolean;
   errorMessage: string | null;
   pendingTaskId: string | null;
+  selectionMode?: boolean;
+  selectedTaskIds?: ReadonlySet<string>;
   emptyVariant: EmptyVariant;
   onRetry: () => void;
   onClearFilters?: () => void;
   onCreateRequest?: () => void;
+  onToggleSelectTask?: (task: TaskDto) => void;
   onToggleComplete: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
@@ -31,10 +34,13 @@ export function TaskList({
   isLoading,
   errorMessage,
   pendingTaskId,
+  selectionMode = false,
+  selectedTaskIds,
   emptyVariant,
   onRetry,
   onClearFilters,
   onCreateRequest,
+  onToggleSelectTask,
   onToggleComplete,
   onEdit,
   onDelete,
@@ -144,6 +150,9 @@ export function TaskList({
           task={task}
           timeZone={timeZone}
           isPendingAction={pendingTaskId === task.id}
+          selectionMode={selectionMode}
+          isSelected={selectedTaskIds?.has(task.id) ?? false}
+          onToggleSelect={onToggleSelectTask}
           onToggleComplete={onToggleComplete}
           onEdit={onEdit}
           onDelete={onDelete}

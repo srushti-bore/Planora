@@ -14,14 +14,16 @@ import {
 } from '@/lib/dates';
 import type { ProjectDto } from '@/validation/project.schema';
 import type { TagDto } from '@/validation/tag.schema';
-import type {
-  CreateTaskFormInput,
-  TaskDto,
-  TodayTasksResponseDto,
-  TrashedTaskDto,
-  UpcomingTasksResponseDto,
-  UpdateTaskInput,
+import {
+  MAX_BULK_BATCH,
+  type CreateTaskFormInput,
+  type TaskDto,
+  type TodayTasksResponseDto,
+  type TrashedTaskDto,
+  type UpcomingTasksResponseDto,
+  type UpdateTaskInput,
 } from '@/validation/task.schema';
+import { BulkActionBar } from './BulkActionBar';
 import { ManageOrganizationDialog } from './ManageOrganizationDialog';
 import { getOrganizationColorStyle } from './organization-colors';
 import { QuickAddCard } from './QuickAddCard';
@@ -40,6 +42,9 @@ import { UpcomingView } from './UpcomingView';
 import {
   buildTasksUrl,
   buildUpcomingUrl,
+  bulkCompleteTasksRequest,
+  bulkRestoreTasksRequest,
+  bulkTrashTasksRequest,
   completeTaskRequest,
   createTaskRequest,
   deleteTaskRequest,
@@ -60,6 +65,8 @@ import {
 } from './task-client';
 
 type NavView = 'home' | 'upcoming' | 'tasks' | 'completed' | 'trash' | 'settings';
+type UndoState =
+  { kind: 'single'; task: TaskDto } | { kind: 'bulk'; taskIds: string[]; count: number };
 
 interface PlanoraWorkspaceProps {
   initialPeriod: TimePeriod;
@@ -201,8 +208,15 @@ export function PlanoraWorkspace({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [undoTask, setUndoTask] = useState<TaskDto | null>(null);
+  const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [isUndoing, setIsUndoing] = useState(false);
+
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [rawSelectedIds, setRawSelectedIds] = useState<string[]>([]);
+  const [bulkSelectionNotice, setBulkSelectionNotice] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkActionBusy, setBulkActionBusy] = useState<'complete' | 'trash' | null>(null);
+  const [bulkTrashConfirmOpen, setBulkTrashConfirmOpen] = useState(false);
 
   const quickAddInputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -270,20 +284,56 @@ export function PlanoraWorkspace({
     [upcomingIncludeCompleted, upcomingProjectId, upcomingTagId],
   );
 
-  const allTasksQuery = useSWR<TaskDto[], TaskClientError>(allTasksUrl, fetchTasks);
+  const pruneSelectionIds = (validIds: ReadonlySet<string>) => {
+    setRawSelectedIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  };
+
+  const allTasksQuery = useSWR<TaskDto[], TaskClientError>(allTasksUrl, fetchTasks, {
+    onSuccess: (data) => {
+      if (activeView === 'completed') {
+        pruneSelectionIds(new Set(data.filter((t) => t.completed).map((t) => t.id)));
+      }
+    },
+  });
   const todayQuery = useSWR<TodayTasksResponseDto, TaskClientError>(
     activeView === 'home' ? TODAY_URL : null,
     fetchTodayTasks,
+    {
+      onSuccess: (data) => {
+        if (activeView === 'home') {
+          pruneSelectionIds(
+            new Set([...data.overdue, ...data.today, ...data.undated].map((t) => t.id)),
+          );
+        }
+      },
+    },
   );
   const upcomingQuery = useSWR<UpcomingTasksResponseDto, TaskClientError>(
     activeView === 'upcoming' ? upcomingUrl : null,
     fetchUpcomingTasks,
+    {
+      onSuccess: (data) => {
+        if (activeView === 'upcoming') {
+          pruneSelectionIds(new Set(data.groups.flatMap((group) => group.tasks.map((t) => t.id))));
+        }
+      },
+    },
   );
   const projectsQuery = useSWR<ProjectDto[], TaskClientError>(PROJECTS_ALL_URL, fetchProjects);
   const tagsQuery = useSWR<TagDto[], TaskClientError>(TAGS_URL, fetchTags);
   const filteredTasksQuery = useSWR<TaskDto[], TaskClientError>(
     activeView === 'tasks' ? filteredTasksUrl : null,
     fetchTasks,
+    {
+      onSuccess: (data) => {
+        if (activeView === 'tasks') {
+          pruneSelectionIds(new Set(data.map((t) => t.id)));
+        }
+      },
+    },
   );
   const trashQuery = useSWR<TrashedTaskDto[], TaskClientError>(
     activeView === 'trash' ? TRASH_URL : null,
@@ -291,26 +341,105 @@ export function PlanoraWorkspace({
   );
 
   useEffect(() => {
-    if (!undoTask) {
+    if (!undoState) {
       return;
     }
     const timer = window.setTimeout(() => {
-      setUndoTask(null);
+      setUndoState(null);
     }, 10_000);
     return () => window.clearTimeout(timer);
-  }, [undoTask]);
+  }, [undoState]);
 
-  const allTasks = allTasksQuery.data ?? [];
-  const overdueTasks = todayQuery.data?.overdue ?? [];
-  const todayTasks = todayQuery.data?.today ?? [];
-  const undatedTasks = todayQuery.data?.undated ?? [];
+  const allTasks = useMemo(() => allTasksQuery.data ?? [], [allTasksQuery.data]);
+  const overdueTasks = useMemo(() => todayQuery.data?.overdue ?? [], [todayQuery.data?.overdue]);
+  const todayTasks = useMemo(() => todayQuery.data?.today ?? [], [todayQuery.data?.today]);
+  const undatedTasks = useMemo(() => todayQuery.data?.undated ?? [], [todayQuery.data?.undated]);
   const projects = projectsQuery.data ?? [];
   const activeProjects = projects.filter((project) => !project.archived);
   const tags = tagsQuery.data ?? [];
   const totalCount = allTasks.length;
-  const completedTasks = allTasks.filter((t) => t.completed);
-  const pendingTasks = allTasks.filter((t) => !t.completed);
+  const completedTasks = useMemo(() => allTasks.filter((t) => t.completed), [allTasks]);
+  const pendingTasks = useMemo(() => allTasks.filter((t) => !t.completed), [allTasks]);
   const unassignedCount = allTasks.filter((t) => t.projectId === null).length;
+
+  const visibleTasks = useMemo(() => {
+    if (activeView === 'home') {
+      return [...overdueTasks, ...todayTasks, ...undatedTasks];
+    }
+    if (activeView === 'upcoming') {
+      return (upcomingQuery.data?.groups ?? []).flatMap((group) => group.tasks);
+    }
+    if (activeView === 'tasks') {
+      return filteredTasksQuery.data ?? [];
+    }
+    if (activeView === 'completed') {
+      return completedTasks;
+    }
+    return [] as TaskDto[];
+  }, [
+    activeView,
+    completedTasks,
+    filteredTasksQuery.data,
+    overdueTasks,
+    todayTasks,
+    undatedTasks,
+    upcomingQuery.data?.groups,
+  ]);
+
+  const visibleTaskMap = useMemo(() => {
+    const map = new Map<string, TaskDto>();
+    for (const task of visibleTasks) {
+      map.set(task.id, task);
+    }
+    return map;
+  }, [visibleTasks]);
+
+  const selectedIds = useMemo(
+    () => rawSelectedIds.filter((id) => visibleTaskMap.has(id)),
+    [rawSelectedIds, visibleTaskMap],
+  );
+  const selectedTaskIdsSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedTasks = useMemo(
+    () =>
+      selectedIds
+        .map((id) => visibleTaskMap.get(id))
+        .filter((task): task is TaskDto => task !== undefined),
+    [selectedIds, visibleTaskMap],
+  );
+  const pendingSelectedCount = useMemo(
+    () => selectedTasks.filter((task) => !task.completed).length,
+    [selectedTasks],
+  );
+
+  useEffect(() => {
+    if (
+      !selectionMode ||
+      formOpen ||
+      orgDialogOpen ||
+      deletingTask !== null ||
+      permanentDeletingTask !== null ||
+      bulkTrashConfirmOpen
+    ) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectionMode(false);
+        setRawSelectedIds([]);
+        setBulkSelectionNotice(null);
+        setBulkError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    bulkTrashConfirmOpen,
+    deletingTask,
+    formOpen,
+    orgDialogOpen,
+    permanentDeletingTask,
+    selectionMode,
+  ]);
 
   const selectedProject =
     filters.projectId && filters.projectId !== 'unassigned'
@@ -333,14 +462,138 @@ export function PlanoraWorkspace({
     );
   };
 
+  const clearSelectionState = () => {
+    setSelectionMode(false);
+    setRawSelectedIds([]);
+    setBulkSelectionNotice(null);
+    setBulkError(null);
+    setBulkTrashConfirmOpen(false);
+  };
+
+  const navigateToView = (view: NavView) => {
+    clearSelectionState();
+    setActiveView(view);
+  };
+
   const openProjectFilter = (projectId: string) => {
+    clearSelectionState();
     setActiveView('tasks');
     setFilters((prev) => ({ ...prev, projectId }));
   };
 
   const openTagFilter = (tagId: string) => {
+    clearSelectionState();
     setActiveView('tasks');
     setFilters((prev) => ({ ...prev, tagId }));
+  };
+
+  const toggleSelectionMode = () => {
+    if (selectionMode) {
+      clearSelectionState();
+    } else {
+      setSelectionMode(true);
+      setRawSelectedIds([]);
+      setBulkSelectionNotice(null);
+      setBulkError(null);
+    }
+  };
+
+  const handleToggleSelectTask = (task: TaskDto) => {
+    setBulkError(null);
+    setRawSelectedIds((prev) => {
+      const current = prev.filter((id) => visibleTaskMap.has(id));
+      if (current.includes(task.id)) {
+        setBulkSelectionNotice(null);
+        return current.filter((id) => id !== task.id);
+      }
+      if (current.length >= MAX_BULK_BATCH) {
+        setBulkSelectionNotice(`Maximum ${MAX_BULK_BATCH} tasks can be selected at once.`);
+        return current;
+      }
+      setBulkSelectionNotice(null);
+      return [...current, task.id];
+    });
+  };
+
+  const handleSelectAllVisible = () => {
+    setBulkError(null);
+    const uniqueVisibleIds = Array.from(visibleTaskMap.keys());
+    if (uniqueVisibleIds.length > MAX_BULK_BATCH) {
+      setRawSelectedIds(uniqueVisibleIds.slice(0, MAX_BULK_BATCH));
+      setBulkSelectionNotice(
+        `Maximum ${MAX_BULK_BATCH} tasks can be selected at once (${MAX_BULK_BATCH} of ${uniqueVisibleIds.length} selected).`,
+      );
+      return;
+    }
+    setRawSelectedIds(uniqueVisibleIds);
+    setBulkSelectionNotice(null);
+  };
+
+  const handleClearSelection = () => {
+    setRawSelectedIds([]);
+    setBulkSelectionNotice(null);
+    setBulkError(null);
+  };
+
+  const handleBulkComplete = async () => {
+    if (bulkActionBusy !== null || selectedIds.length === 0) {
+      return;
+    }
+    setBulkError(null);
+    setActionError(null);
+    setBulkActionBusy('complete');
+    try {
+      await bulkCompleteTasksRequest(selectedIds);
+      clearSelectionState();
+      await revalidateAll();
+    } catch (err) {
+      if (err instanceof TaskClientError && err.status === 404) {
+        await revalidateAll();
+        setBulkError(
+          'One or more selected tasks are no longer available. Your task list has been refreshed.',
+        );
+      } else {
+        setBulkError(
+          err instanceof TaskClientError
+            ? err.message
+            : 'Could not complete selected tasks. Please try again.',
+        );
+      }
+    } finally {
+      setBulkActionBusy(null);
+    }
+  };
+
+  const handleConfirmBulkTrash = async () => {
+    if (bulkActionBusy !== null || selectedIds.length === 0) {
+      return;
+    }
+    setDeleteError(null);
+    setBulkError(null);
+    setActionError(null);
+    setBulkActionBusy('trash');
+    try {
+      const result = await bulkTrashTasksRequest(selectedIds);
+      clearSelectionState();
+      setUndoState({ kind: 'bulk', taskIds: result.trashedIds, count: result.count });
+      await revalidateAll();
+    } catch (err) {
+      if (err instanceof TaskClientError && err.status === 404) {
+        setBulkTrashConfirmOpen(false);
+        await revalidateAll();
+        setBulkError(
+          'One or more selected tasks are no longer available. Your task list has been refreshed.',
+        );
+      } else {
+        setDeleteError(
+          err instanceof TaskClientError
+            ? err.message
+            : 'Could not move selected tasks to Trash. Please try again.',
+        );
+      }
+    } finally {
+      setBulkActionBusy(null);
+    }
   };
 
   const openOrganizationDialog = (tab: 'projects' | 'tags' = 'projects') => {
@@ -391,7 +644,7 @@ export function PlanoraWorkspace({
       const movedTask = deletingTask;
       await deleteTaskRequest(movedTask.id);
       setDeletingTask(null);
-      setUndoTask(movedTask);
+      setUndoState({ kind: 'single', task: movedTask });
       await revalidateAll();
     } catch (err) {
       setDeleteError(
@@ -409,8 +662,8 @@ export function PlanoraWorkspace({
     setPendingTaskId(taskId);
     try {
       await restoreTaskRequest(taskId);
-      if (undoTask?.id === taskId) {
-        setUndoTask(null);
+      if (undoState?.kind === 'single' && undoState.task.id === taskId) {
+        setUndoState(null);
       }
       await revalidateAll();
     } catch (err) {
@@ -425,12 +678,35 @@ export function PlanoraWorkspace({
   };
 
   const handleUndoToast = async () => {
-    if (!undoTask) {
+    if (!undoState) {
       return;
     }
     setIsUndoing(true);
+    setActionError(null);
     try {
-      await handleRestoreTask(undoTask.id);
+      if (undoState.kind === 'single') {
+        await restoreTaskRequest(undoState.task.id);
+      } else {
+        await bulkRestoreTasksRequest(undoState.taskIds);
+      }
+      setUndoState(null);
+      await revalidateAll();
+    } catch (err) {
+      if (err instanceof TaskClientError && err.status === 404) {
+        setUndoState(null);
+        await revalidateAll();
+        setActionError(
+          undoState.kind === 'bulk'
+            ? 'Could not restore all tasks because one or more are no longer available in Trash.'
+            : 'Task is no longer available in Trash.',
+        );
+      } else {
+        setActionError(
+          err instanceof TaskClientError
+            ? err.message
+            : 'Could not restore tasks. Please try again.',
+        );
+      }
     } finally {
       setIsUndoing(false);
     }
@@ -458,7 +734,7 @@ export function PlanoraWorkspace({
   };
 
   const handleOpenSearch = () => {
-    setActiveView('tasks');
+    navigateToView('tasks');
     window.setTimeout(() => {
       searchInputRef.current?.focus();
     }, 50);
@@ -476,6 +752,39 @@ export function PlanoraWorkspace({
 
   const activeErrorMessage = (queryError: TaskClientError | undefined) =>
     queryError ? 'Could not load your tasks. Please check your connection and try again.' : null;
+
+  const bulkActionBarElement = selectionMode ? (
+    <BulkActionBar
+      selectedCount={selectedIds.length}
+      pendingSelectedCount={pendingSelectedCount}
+      visibleCount={visibleTaskMap.size}
+      maxSelectable={MAX_BULK_BATCH}
+      busyAction={bulkActionBusy}
+      noticeMessage={bulkSelectionNotice}
+      errorMessage={bulkError}
+      onSelectAll={handleSelectAllVisible}
+      onClear={handleClearSelection}
+      onComplete={() => void handleBulkComplete()}
+      onTrash={() => {
+        setDeleteError(null);
+        setBulkTrashConfirmOpen(true);
+      }}
+      onCancel={clearSelectionState}
+    />
+  ) : null;
+
+  const bulkTrashDescription = (() => {
+    if (selectedTasks.length === 0) {
+      return '';
+    }
+    const sampleTitles = selectedTasks
+      .slice(0, 3)
+      .map((t) => `"${t.title}"`)
+      .join(', ');
+    const remainder = selectedTasks.length - Math.min(selectedTasks.length, 3);
+    const preview = remainder > 0 ? `${sampleTitles}, and ${remainder} more` : sampleTitles;
+    return `Move ${selectedTasks.length} ${selectedTasks.length === 1 ? 'task' : 'tasks'} (${preview}) to Trash? Moved tasks stay in Trash for 30 days before permanent removal and keep their Projects, Tags, and Subtasks intact.`;
+  })();
 
   return (
     <div
@@ -509,7 +818,7 @@ export function PlanoraWorkspace({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveView(item.id)}
+                  onClick={() => navigateToView(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] px-2 py-2 text-xs font-medium transition-colors lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm ${
                     active
@@ -633,7 +942,7 @@ export function PlanoraWorkspace({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveView(item.id)}
+                  onClick={() => navigateToView(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[44px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-1 py-1 text-[11px] font-medium leading-tight transition-colors ${
                     active
@@ -736,6 +1045,8 @@ export function PlanoraWorkspace({
                 </div>
 
                 <div className="order-2 lg:order-1 space-y-5">
+                  {bulkActionBarElement}
+
                   {overdueTasks.length > 0 ? (
                     <section
                       aria-labelledby="overdue-tasks-heading"
@@ -767,8 +1078,11 @@ export function PlanoraWorkspace({
                         isLoading={false}
                         errorMessage={null}
                         pendingTaskId={pendingTaskId}
+                        selectionMode={selectionMode}
+                        selectedTaskIds={selectedTaskIdsSet}
                         emptyVariant="today"
                         onRetry={() => void todayQuery.mutate()}
+                        onToggleSelectTask={handleToggleSelectTask}
                         onToggleComplete={(task) => void handleToggleComplete(task)}
                         onEdit={openEditDialog}
                         onDelete={(task) => {
@@ -799,8 +1113,13 @@ export function PlanoraWorkspace({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => setActiveView('tasks')}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {visibleTasks.length > 0 ? (
+                          <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
+                            {selectionMode ? 'Done' : 'Select'}
+                          </Button>
+                        ) : null}
+                        <Button variant="ghost" size="sm" onClick={() => navigateToView('tasks')}>
                           View all
                         </Button>
                         <Button variant="secondary" size="sm" onClick={openCreateDialog}>
@@ -815,9 +1134,12 @@ export function PlanoraWorkspace({
                       isLoading={todayQuery.isLoading}
                       errorMessage={activeErrorMessage(todayQuery.error)}
                       pendingTaskId={pendingTaskId}
+                      selectionMode={selectionMode}
+                      selectedTaskIds={selectedTaskIdsSet}
                       emptyVariant="today"
                       onRetry={() => void todayQuery.mutate()}
                       onCreateRequest={() => quickAddInputRef.current?.focus()}
+                      onToggleSelectTask={handleToggleSelectTask}
                       onToggleComplete={(task) => void handleToggleComplete(task)}
                       onEdit={openEditDialog}
                       onDelete={(task) => {
@@ -854,8 +1176,11 @@ export function PlanoraWorkspace({
                       isLoading={todayQuery.isLoading}
                       errorMessage={activeErrorMessage(todayQuery.error)}
                       pendingTaskId={pendingTaskId}
+                      selectionMode={selectionMode}
+                      selectedTaskIds={selectedTaskIdsSet}
                       emptyVariant="undated"
                       onRetry={() => void todayQuery.mutate()}
+                      onToggleSelectTask={handleToggleSelectTask}
                       onToggleComplete={(task) => void handleToggleComplete(task)}
                       onEdit={openEditDialog}
                       onDelete={(task) => {
@@ -892,6 +1217,11 @@ export function PlanoraWorkspace({
                 isLoading={upcomingQuery.isLoading}
                 errorMessage={activeErrorMessage(upcomingQuery.error)}
                 pendingTaskId={pendingTaskId}
+                selectionMode={selectionMode}
+                selectedTaskIds={selectedTaskIdsSet}
+                selectionBar={bulkActionBarElement}
+                onToggleSelectionMode={toggleSelectionMode}
+                onToggleSelectTask={handleToggleSelectTask}
                 onProjectChange={setUpcomingProjectId}
                 onTagChange={setUpcomingTagId}
                 onToggleIncludeCompleted={() => setUpcomingIncludeCompleted((prev) => !prev)}
@@ -929,6 +1259,11 @@ export function PlanoraWorkspace({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {(filteredTasksQuery.data?.length ?? 0) > 0 ? (
+                      <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
+                        {selectionMode ? 'Done' : 'Select'}
+                      </Button>
+                    ) : null}
                     <Button
                       variant="secondary"
                       size="sm"
@@ -949,6 +1284,8 @@ export function PlanoraWorkspace({
                   onReset={() => setFilters(DEFAULT_FILTERS)}
                 />
 
+                {bulkActionBarElement}
+
                 <section
                   aria-label="Filtered tasks"
                   className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)]"
@@ -959,10 +1296,13 @@ export function PlanoraWorkspace({
                     isLoading={filteredTasksQuery.isLoading}
                     errorMessage={activeErrorMessage(filteredTasksQuery.error)}
                     pendingTaskId={pendingTaskId}
+                    selectionMode={selectionMode}
+                    selectedTaskIds={selectedTaskIdsSet}
                     emptyVariant={hasActiveFilters(filters) ? 'tasks-filtered' : 'tasks-empty'}
                     onRetry={() => void filteredTasksQuery.mutate()}
                     onClearFilters={() => setFilters(DEFAULT_FILTERS)}
                     onCreateRequest={openCreateDialog}
+                    onToggleSelectTask={handleToggleSelectTask}
                     onToggleComplete={(task) => void handleToggleComplete(task)}
                     onEdit={openEditDialog}
                     onDelete={(task) => {
@@ -978,43 +1318,55 @@ export function PlanoraWorkspace({
             ) : null}
 
             {activeView === 'completed' ? (
-              <section
-                aria-labelledby="completed-heading"
-                className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div>
-                    <h2
-                      id="completed-heading"
-                      className="text-lg font-semibold text-[var(--text-color)]"
-                    >
-                      Completed Tasks
-                    </h2>
-                    <p className="text-xs text-[var(--muted-color)]">
-                      {completedTasks.length} completed
-                    </p>
-                  </div>
-                </div>
+              <div className="space-y-4">
+                {bulkActionBarElement}
 
-                <TaskList
-                  tasks={completedTasks}
-                  timeZone={timeZone}
-                  isLoading={allTasksQuery.isLoading}
-                  errorMessage={activeErrorMessage(allTasksQuery.error)}
-                  pendingTaskId={pendingTaskId}
-                  emptyVariant="completed"
-                  onRetry={() => void allTasksQuery.mutate()}
-                  onToggleComplete={(task) => void handleToggleComplete(task)}
-                  onEdit={openEditDialog}
-                  onDelete={(task) => {
-                    setDeleteError(null);
-                    setDeletingTask(task);
-                  }}
-                  onSelectProject={openProjectFilter}
-                  onSelectTag={openTagFilter}
-                  onTasksChanged={revalidateAll}
-                />
-              </section>
+                <section
+                  aria-labelledby="completed-heading"
+                  className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                >
+                  <div className="mb-4 flex items-center justify-between gap-2">
+                    <div>
+                      <h2
+                        id="completed-heading"
+                        className="text-lg font-semibold text-[var(--text-color)]"
+                      >
+                        Completed Tasks
+                      </h2>
+                      <p className="text-xs text-[var(--muted-color)]">
+                        {completedTasks.length} completed
+                      </p>
+                    </div>
+                    {completedTasks.length > 0 ? (
+                      <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
+                        {selectionMode ? 'Done' : 'Select'}
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  <TaskList
+                    tasks={completedTasks}
+                    timeZone={timeZone}
+                    isLoading={allTasksQuery.isLoading}
+                    errorMessage={activeErrorMessage(allTasksQuery.error)}
+                    pendingTaskId={pendingTaskId}
+                    selectionMode={selectionMode}
+                    selectedTaskIds={selectedTaskIdsSet}
+                    emptyVariant="completed"
+                    onRetry={() => void allTasksQuery.mutate()}
+                    onToggleSelectTask={handleToggleSelectTask}
+                    onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onEdit={openEditDialog}
+                    onDelete={(task) => {
+                      setDeleteError(null);
+                      setDeletingTask(task);
+                    }}
+                    onSelectProject={openProjectFilter}
+                    onSelectTag={openTagFilter}
+                    onTasksChanged={revalidateAll}
+                  />
+                </section>
+              </div>
             ) : null}
 
             {activeView === 'trash' ? (
@@ -1095,6 +1447,21 @@ export function PlanoraWorkspace({
       />
 
       <ConfirmDialog
+        open={bulkTrashConfirmOpen}
+        title={`Move ${selectedIds.length} ${selectedIds.length === 1 ? 'task' : 'tasks'} to Trash?`}
+        description={bulkTrashDescription}
+        confirmLabel="Move to Trash"
+        busyLabel="Moving..."
+        isBusy={bulkActionBusy === 'trash'}
+        errorMessage={deleteError}
+        onCancel={() => {
+          setBulkTrashConfirmOpen(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmBulkTrash()}
+      />
+
+      <ConfirmDialog
         open={permanentDeletingTask !== null}
         title="Delete permanently?"
         description={
@@ -1113,12 +1480,13 @@ export function PlanoraWorkspace({
         onConfirm={() => void handleConfirmPermanentDelete()}
       />
 
-      {undoTask ? (
+      {undoState ? (
         <UndoToast
-          taskTitle={undoTask.title}
+          taskTitle={undoState.kind === 'single' ? undoState.task.title : undefined}
+          count={undoState.kind === 'bulk' ? undoState.count : undefined}
           isBusy={isUndoing}
           onUndo={() => void handleUndoToast()}
-          onDismiss={() => setUndoTask(null)}
+          onDismiss={() => setUndoState(null)}
         />
       ) : null}
     </div>

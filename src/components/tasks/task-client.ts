@@ -11,6 +11,9 @@ import type {
 } from '@/validation/subtask.schema';
 import type { CreateTagFormInput, TagDto, UpdateTagInput } from '@/validation/tag.schema';
 import type {
+  BulkCompleteTasksResponseDto,
+  BulkRestoreTasksResponseDto,
+  BulkTrashTasksResponseDto,
   CreateTaskFormInput,
   ListTasksQuery,
   TaskDto,
@@ -224,6 +227,46 @@ export async function permanentDeleteTaskRequest(id: string): Promise<void> {
   if (!response.ok) {
     throw await parseErrorResponse(response);
   }
+}
+
+export async function bulkCompleteTasksRequest(
+  taskIds: string[],
+): Promise<BulkCompleteTasksResponseDto> {
+  const response = await fetch('/api/tasks/bulk-complete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskIds }),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as BulkCompleteTasksResponseDto;
+}
+
+export async function bulkTrashTasksRequest(taskIds: string[]): Promise<BulkTrashTasksResponseDto> {
+  const response = await fetch('/api/tasks/bulk-trash', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskIds }),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as BulkTrashTasksResponseDto;
+}
+
+export async function bulkRestoreTasksRequest(
+  taskIds: string[],
+): Promise<BulkRestoreTasksResponseDto> {
+  const response = await fetch('/api/tasks/bulk-restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskIds }),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as BulkRestoreTasksResponseDto;
 }
 
 export async function addTaskTagsRequest(id: string, tagIds: string[]): Promise<TaskDto> {
