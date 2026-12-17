@@ -1,16 +1,30 @@
-import { getTrashCutoffDate, getTrashDaysRemaining, getTrashExpiresAt, nowUtc } from '@/lib/dates';
+import {
+  formatUpcomingDayLabel,
+  getTrashCutoffDate,
+  getTrashDaysRemaining,
+  getTrashExpiresAt,
+  getUpcomingWindowBounds,
+  getZonedDateKey,
+  getZonedDayBounds,
+  nowUtc,
+} from '@/lib/dates';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { taskRepository, type EnrichedTaskRow } from '@/repositories/task.repository';
 import { toProjectSummaryDto } from '@/services/project.service';
 import { toTagSummaryDto } from '@/services/tag.service';
 import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
-import type {
-  CreateTaskInput,
-  ListTasksQuery,
-  ListTrashQuery,
-  TaskDto,
-  TrashedTaskDto,
-  UpdateTaskInput,
+import {
+  UPCOMING_HORIZON_DAYS,
+  type CreateTaskInput,
+  type ListTasksQuery,
+  type ListTrashQuery,
+  type TaskDto,
+  type TodayTasksResponseDto,
+  type TrashedTaskDto,
+  type UpcomingDayGroupDto,
+  type UpcomingTasksQuery,
+  type UpcomingTasksResponseDto,
+  type UpdateTaskInput,
 } from '@/validation/task.schema';
 
 export function toTaskDto({ task, project, tags, subtaskSummary }: EnrichedTaskRow): TaskDto {
@@ -155,6 +169,77 @@ export const taskService = {
       limit,
     });
     return rows.map(toTaskDto);
+  },
+
+  async getToday(
+    userId: string,
+    timeZone: string,
+    now: Date = nowUtc(),
+  ): Promise<TodayTasksResponseDto> {
+    const { dateKey, start, endExclusive } = getZonedDayBounds(now, timeZone);
+    const buckets = await taskRepository.findTodayBuckets(userId, start, endExclusive);
+
+    return {
+      meta: {
+        timeZone,
+        todayDateKey: dateKey,
+      },
+      overdue: buckets.overdue.map(toTaskDto),
+      today: buckets.today.map(toTaskDto),
+      undated: buckets.undated.map(toTaskDto),
+    };
+  },
+
+  async getUpcoming(
+    userId: string,
+    query: UpcomingTasksQuery,
+    timeZone: string,
+    now: Date = nowUtc(),
+  ): Promise<UpcomingTasksResponseDto> {
+    const window = getUpcomingWindowBounds(now, timeZone, UPCOMING_HORIZON_DAYS);
+    const rows = await taskRepository.findUpcomingWindow(
+      userId,
+      window.start,
+      window.endExclusive,
+      query,
+    );
+
+    const grouped = new Map<string, TaskDto[]>();
+    for (const row of rows) {
+      const dto = toTaskDto(row);
+      if (!dto.dueDate) {
+        continue;
+      }
+      const key = getZonedDateKey(dto.dueDate, timeZone);
+      const bucket = grouped.get(key);
+      if (bucket) {
+        bucket.push(dto);
+      } else {
+        grouped.set(key, [dto]);
+      }
+    }
+
+    const groups: UpcomingDayGroupDto[] = [];
+    for (const dateKey of window.dayKeys) {
+      const dayTasks = grouped.get(dateKey);
+      if (dayTasks && dayTasks.length > 0) {
+        groups.push({
+          dateKey,
+          label: formatUpcomingDayLabel(dateKey, window.todayDateKey, timeZone),
+          tasks: dayTasks,
+        });
+      }
+    }
+
+    return {
+      meta: {
+        timeZone,
+        startDateKey: window.startDateKey,
+        endDateKey: window.endDateKey,
+        days: UPCOMING_HORIZON_DAYS,
+      },
+      groups,
+    };
   },
 
   async listTrash(

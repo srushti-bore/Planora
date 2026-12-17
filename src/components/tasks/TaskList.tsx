@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/Button';
 import type { TaskDto } from '@/validation/task.schema';
 import { TaskItem } from './TaskItem';
 
-export type EmptyVariant = 'home' | 'tasks-empty' | 'tasks-filtered' | 'completed';
+export type EmptyVariant =
+  'home' | 'today' | 'undated' | 'upcoming' | 'tasks-empty' | 'tasks-filtered' | 'completed';
 
 interface TaskListProps {
   tasks: TaskDto[];
@@ -90,15 +91,41 @@ export function TaskList({
               body: 'Completed tasks will appear here once you check them off.',
               cta: null,
             }
-          : {
-              title: 'No tasks yet',
-              body: 'Add your first task using Quick Add or the New Task button.',
-              cta: onCreateRequest ? (
-                <Button variant="secondary" size="sm" onClick={onCreateRequest}>
-                  + Add a task
-                </Button>
-              ) : null,
-            };
+          : emptyVariant === 'today'
+            ? {
+                title: 'Nothing due today',
+                body: "Tasks with today's due date appear here. Add one or schedule an undated task.",
+                cta: onCreateRequest ? (
+                  <Button variant="secondary" size="sm" onClick={onCreateRequest}>
+                    + Add a task
+                  </Button>
+                ) : null,
+              }
+            : emptyVariant === 'undated'
+              ? {
+                  title: 'No undated tasks',
+                  body: 'Tasks created without a due date appear here until you schedule them.',
+                  cta: null,
+                }
+              : emptyVariant === 'upcoming'
+                ? {
+                    title: 'Nothing scheduled for the next 14 days',
+                    body: 'Tasks due from tomorrow through the next 14 days will appear here.',
+                    cta: onCreateRequest ? (
+                      <Button variant="secondary" size="sm" onClick={onCreateRequest}>
+                        + New Task
+                      </Button>
+                    ) : null,
+                  }
+                : {
+                    title: 'No tasks yet',
+                    body: 'Add your first task using Quick Add or the New Task button.',
+                    cta: onCreateRequest ? (
+                      <Button variant="secondary" size="sm" onClick={onCreateRequest}>
+                        + Add a task
+                      </Button>
+                    ) : null,
+                  };
 
     return (
       <div className="flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--border-color)] px-6 py-10 text-center">

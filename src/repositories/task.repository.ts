@@ -10,6 +10,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -28,7 +29,12 @@ import {
 } from '@/db/schema';
 import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
 import type { SubtaskSummaryDto } from '@/validation/subtask.schema';
-import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@/validation/task.schema';
+import type {
+  CreateTaskInput,
+  ListTasksQuery,
+  UpcomingTasksQuery,
+  UpdateTaskInput,
+} from '@/validation/task.schema';
 
 type DbExecutor = PlanoraDatabase | Parameters<Parameters<PlanoraDatabase['transaction']>[0]>[0];
 
@@ -73,6 +79,15 @@ function escapeLikePattern(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
 }
 
+function priorityRankSql() {
+  return sql<number>`CASE ${tasks.priority}
+    WHEN 'HIGH' THEN 3
+    WHEN 'MEDIUM' THEN 2
+    WHEN 'LOW' THEN 1
+    ELSE 0
+  END`;
+}
+
 function buildOrderBy(sortBy: ListTasksQuery['sortBy'], sortOrder: ListTasksQuery['sortOrder']) {
   const direction = sortOrder === 'asc' ? asc : desc;
 
@@ -83,16 +98,35 @@ function buildOrderBy(sortBy: ListTasksQuery['sortBy'], sortOrder: ListTasksQuer
   }
 
   if (sortBy === 'priority') {
-    const priorityRank = sql<number>`CASE ${tasks.priority}
-      WHEN 'HIGH' THEN 3
-      WHEN 'MEDIUM' THEN 2
-      WHEN 'LOW' THEN 1
-      ELSE 0
-    END`;
-    return [direction(priorityRank), desc(tasks.createdAt)];
+    return [direction(priorityRankSql()), desc(tasks.createdAt)];
   }
 
   return [direction(tasks.createdAt)];
+}
+
+function applyProjectAndTagFilters(
+  db: PlanoraDatabase,
+  userId: string,
+  conditions: SQL[],
+  projectId?: string,
+  tagId?: string,
+): void {
+  if (projectId === 'unassigned') {
+    conditions.push(isNull(tasks.projectId));
+  } else if (projectId) {
+    conditions.push(eq(tasks.projectId, projectId));
+  }
+
+  if (tagId) {
+    const taggedSubquery = db
+      .select({ match: sql`1` })
+      .from(taskTags)
+      .innerJoin(tags, eq(tags.id, taskTags.tagId))
+      .where(
+        and(eq(taskTags.taskId, tasks.id), eq(taskTags.tagId, tagId), eq(tags.userId, userId)),
+      );
+    conditions.push(exists(taggedSubquery));
+  }
 }
 
 async function validateOwnedProject(
@@ -290,26 +324,7 @@ export const taskRepository = {
       conditions.push(eq(tasks.priority, query.priority));
     }
 
-    if (query.projectId === 'unassigned') {
-      conditions.push(isNull(tasks.projectId));
-    } else if (query.projectId) {
-      conditions.push(eq(tasks.projectId, query.projectId));
-    }
-
-    if (query.tagId) {
-      const taggedSubquery = db
-        .select({ match: sql`1` })
-        .from(taskTags)
-        .innerJoin(tags, eq(tags.id, taskTags.tagId))
-        .where(
-          and(
-            eq(taskTags.taskId, tasks.id),
-            eq(taskTags.tagId, query.tagId),
-            eq(tags.userId, userId),
-          ),
-        );
-      conditions.push(exists(taggedSubquery));
-    }
+    applyProjectAndTagFilters(db, userId, conditions, query.projectId, query.tagId);
 
     if (query.dueBefore) {
       conditions.push(lte(tasks.dueDate, new Date(query.dueBefore)));
@@ -334,6 +349,97 @@ export const taskRepository = {
       .orderBy(...buildOrderBy(query.sortBy, query.sortOrder));
 
     const rows = query.limit !== undefined ? await baseQuery.limit(query.limit) : await baseQuery;
+    return hydrateTasksWithExecutor(db, userId, rows);
+  },
+
+  async findTodayBuckets(
+    userId: string,
+    startOfToday: Date,
+    startOfTomorrow: Date,
+  ): Promise<{
+    overdue: EnrichedTaskRow[];
+    today: EnrichedTaskRow[];
+    undated: EnrichedTaskRow[];
+  }> {
+    const db = getDb();
+    const active = activeTaskCondition(userId);
+    const rank = priorityRankSql();
+
+    const [overdueRows, todayRows, undatedRows] = await Promise.all([
+      db
+        .select()
+        .from(tasks)
+        .where(
+          and(
+            active,
+            eq(tasks.completed, false),
+            isNotNull(tasks.dueDate),
+            lt(tasks.dueDate, startOfToday),
+          ),
+        )
+        .orderBy(asc(tasks.dueDate), desc(rank), desc(tasks.createdAt)),
+      db
+        .select()
+        .from(tasks)
+        .where(
+          and(
+            active,
+            isNotNull(tasks.dueDate),
+            gte(tasks.dueDate, startOfToday),
+            lt(tasks.dueDate, startOfTomorrow),
+          ),
+        )
+        .orderBy(asc(tasks.completed), asc(tasks.dueDate), desc(rank), desc(tasks.createdAt)),
+      db
+        .select()
+        .from(tasks)
+        .where(and(active, eq(tasks.completed, false), isNull(tasks.dueDate)))
+        .orderBy(desc(rank), desc(tasks.createdAt)),
+    ]);
+
+    const combined = [...overdueRows, ...todayRows, ...undatedRows];
+    const hydrated = await hydrateTasksWithExecutor(db, userId, combined);
+    const byId = new Map<string, EnrichedTaskRow>(hydrated.map((item) => [item.task.id, item]));
+    const pick = (row: TaskRow) => byId.get(row.id);
+
+    return {
+      overdue: overdueRows.map(pick).filter((item): item is EnrichedTaskRow => item !== undefined),
+      today: todayRows.map(pick).filter((item): item is EnrichedTaskRow => item !== undefined),
+      undated: undatedRows.map(pick).filter((item): item is EnrichedTaskRow => item !== undefined),
+    };
+  },
+
+  async findUpcomingWindow(
+    userId: string,
+    start: Date,
+    endExclusive: Date,
+    query: UpcomingTasksQuery,
+  ): Promise<EnrichedTaskRow[]> {
+    const db = getDb();
+    const conditions: SQL[] = [
+      activeTaskCondition(userId),
+      isNotNull(tasks.dueDate),
+      gte(tasks.dueDate, start),
+      lt(tasks.dueDate, endExclusive),
+    ];
+
+    if (!query.includeCompleted) {
+      conditions.push(eq(tasks.completed, false));
+    }
+
+    applyProjectAndTagFilters(db, userId, conditions, query.projectId, query.tagId);
+
+    const rows = await db
+      .select()
+      .from(tasks)
+      .where(and(...conditions))
+      .orderBy(
+        asc(tasks.completed),
+        asc(tasks.dueDate),
+        desc(priorityRankSql()),
+        desc(tasks.createdAt),
+      );
+
     return hydrateTasksWithExecutor(db, userId, rows);
   },
 

@@ -6,13 +6,20 @@ import { AtmosphericScene } from '@/components/ui/AtmosphericScene';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { UndoToast } from '@/components/ui/UndoToast';
-import { getTimePeriod, getTimePeriodMetadata, type TimePeriod } from '@/lib/dates';
+import {
+  getTimePeriod,
+  getTimePeriodMetadata,
+  getZonedFilterBounds,
+  type TimePeriod,
+} from '@/lib/dates';
 import type { ProjectDto } from '@/validation/project.schema';
 import type { TagDto } from '@/validation/tag.schema';
 import type {
   CreateTaskFormInput,
   TaskDto,
+  TodayTasksResponseDto,
   TrashedTaskDto,
+  UpcomingTasksResponseDto,
   UpdateTaskInput,
 } from '@/validation/task.schema';
 import { ManageOrganizationDialog } from './ManageOrganizationDialog';
@@ -29,25 +36,30 @@ import { TaskFormDialog } from './TaskFormDialog';
 import { TaskList } from './TaskList';
 import { TaskStatsCard } from './TaskStatsCard';
 import { TrashView } from './TrashView';
+import { UpcomingView } from './UpcomingView';
 import {
   buildTasksUrl,
+  buildUpcomingUrl,
   completeTaskRequest,
   createTaskRequest,
   deleteTaskRequest,
   fetchProjects,
   fetchTags,
   fetchTasks,
+  fetchTodayTasks,
   fetchTrash,
+  fetchUpcomingTasks,
   permanentDeleteTaskRequest,
   PROJECTS_ALL_URL,
   restoreTaskRequest,
   TAGS_URL,
   TaskClientError,
+  TODAY_URL,
   TRASH_URL,
   updateTaskRequest,
 } from './task-client';
 
-type NavView = 'home' | 'tasks' | 'completed' | 'trash' | 'settings';
+type NavView = 'home' | 'upcoming' | 'tasks' | 'completed' | 'trash' | 'settings';
 
 interface PlanoraWorkspaceProps {
   initialPeriod: TimePeriod;
@@ -73,6 +85,27 @@ function NavIcon({ view }: { view: NavView }) {
           stroke="currentColor"
           strokeWidth="1.6"
           strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (view === 'upcoming') {
+    return (
+      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+        <rect
+          x="3.5"
+          y="4.5"
+          width="13"
+          height="12"
+          rx="2.2"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M6.8 3v3M13.2 3v3M3.5 8.5h13"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
         />
       </svg>
     );
@@ -135,6 +168,7 @@ function NavIcon({ view }: { view: NavView }) {
 
 const NAV_ITEMS: Array<{ id: NavView; label: string }> = [
   { id: 'home', label: 'Home' },
+  { id: 'upcoming', label: 'Upcoming' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'completed', label: 'Completed' },
   { id: 'trash', label: 'Trash' },
@@ -152,6 +186,9 @@ export function PlanoraWorkspace({
 
   const [activeView, setActiveView] = useState<NavView>('home');
   const [filters, setFilters] = useState<TaskFilterState>(DEFAULT_FILTERS);
+  const [upcomingProjectId, setUpcomingProjectId] = useState('');
+  const [upcomingTagId, setUpcomingTagId] = useState('');
+  const [upcomingIncludeCompleted, setUpcomingIncludeCompleted] = useState(false);
   const debouncedSearch = useDebouncedValue(filters.search, 250);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -188,38 +225,60 @@ export function PlanoraWorkspace({
   }, [previewPeriod, timeZone]);
 
   const allTasksUrl = buildTasksUrl({ sortBy: 'createdAt', sortOrder: 'desc' });
-  const filteredTasksUrl = useMemo(
+  const filteredTasksUrl = useMemo(() => {
+    const dateBounds = getZonedFilterBounds(
+      filters.dueAfterDate || undefined,
+      filters.dueBeforeDate || undefined,
+      timeZone,
+    );
+    return buildTasksUrl({
+      status: filters.status,
+      priority: filters.priority || undefined,
+      projectId:
+        filters.projectId === 'unassigned'
+          ? 'unassigned'
+          : filters.projectId
+            ? filters.projectId
+            : undefined,
+      tagId: filters.tagId || undefined,
+      search: debouncedSearch || undefined,
+      dueAfter: dateBounds.dueAfter,
+      dueBefore: dateBounds.dueBefore,
+      sortBy: filters.sortBy,
+      sortOrder: filters.sortOrder,
+    });
+  }, [
+    debouncedSearch,
+    filters.dueAfterDate,
+    filters.dueBeforeDate,
+    filters.priority,
+    filters.projectId,
+    filters.sortBy,
+    filters.sortOrder,
+    filters.status,
+    filters.tagId,
+    timeZone,
+  ]);
+
+  const upcomingUrl = useMemo(
     () =>
-      buildTasksUrl({
-        status: filters.status,
-        priority: filters.priority || undefined,
-        projectId:
-          filters.projectId === 'unassigned'
-            ? 'unassigned'
-            : filters.projectId
-              ? filters.projectId
-              : undefined,
-        tagId: filters.tagId || undefined,
-        search: debouncedSearch || undefined,
-        dueAfter: filters.dueAfterDate ? `${filters.dueAfterDate}T00:00:00.000Z` : undefined,
-        dueBefore: filters.dueBeforeDate ? `${filters.dueBeforeDate}T23:59:59.999Z` : undefined,
-        sortBy: filters.sortBy,
-        sortOrder: filters.sortOrder,
+      buildUpcomingUrl({
+        includeCompleted: upcomingIncludeCompleted,
+        projectId: upcomingProjectId || undefined,
+        tagId: upcomingTagId || undefined,
       }),
-    [
-      debouncedSearch,
-      filters.dueAfterDate,
-      filters.dueBeforeDate,
-      filters.priority,
-      filters.projectId,
-      filters.sortBy,
-      filters.sortOrder,
-      filters.status,
-      filters.tagId,
-    ],
+    [upcomingIncludeCompleted, upcomingProjectId, upcomingTagId],
   );
 
   const allTasksQuery = useSWR<TaskDto[], TaskClientError>(allTasksUrl, fetchTasks);
+  const todayQuery = useSWR<TodayTasksResponseDto, TaskClientError>(
+    activeView === 'home' ? TODAY_URL : null,
+    fetchTodayTasks,
+  );
+  const upcomingQuery = useSWR<UpcomingTasksResponseDto, TaskClientError>(
+    activeView === 'upcoming' ? upcomingUrl : null,
+    fetchUpcomingTasks,
+  );
   const projectsQuery = useSWR<ProjectDto[], TaskClientError>(PROJECTS_ALL_URL, fetchProjects);
   const tagsQuery = useSWR<TagDto[], TaskClientError>(TAGS_URL, fetchTags);
   const filteredTasksQuery = useSWR<TaskDto[], TaskClientError>(
@@ -242,13 +301,15 @@ export function PlanoraWorkspace({
   }, [undoTask]);
 
   const allTasks = allTasksQuery.data ?? [];
+  const overdueTasks = todayQuery.data?.overdue ?? [];
+  const todayTasks = todayQuery.data?.today ?? [];
+  const undatedTasks = todayQuery.data?.undated ?? [];
   const projects = projectsQuery.data ?? [];
   const activeProjects = projects.filter((project) => !project.archived);
   const tags = tagsQuery.data ?? [];
   const totalCount = allTasks.length;
   const completedTasks = allTasks.filter((t) => t.completed);
   const pendingTasks = allTasks.filter((t) => !t.completed);
-  const homeTasks = pendingTasks.length > 0 ? pendingTasks : allTasks;
   const unassignedCount = allTasks.filter((t) => t.projectId === null).length;
 
   const selectedProject =
@@ -565,7 +626,7 @@ export function PlanoraWorkspace({
             </button>
           </div>
 
-          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-5 gap-1">
+          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-3 gap-1.5">
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
               return (
@@ -574,7 +635,7 @@ export function PlanoraWorkspace({
                   type="button"
                   onClick={() => setActiveView(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[44px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-0.5 py-1 text-[10px] font-medium leading-tight transition-colors ${
+                  className={`flex min-h-[44px] min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-1 py-1 text-[11px] font-medium leading-tight transition-colors ${
                     active
                       ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
                       : 'text-[var(--sidebar-muted)]'
@@ -674,53 +735,139 @@ export function PlanoraWorkspace({
                   </div>
                 </div>
 
-                <section
-                  aria-labelledby="todays-tasks-heading"
-                  className="order-2 lg:order-1 rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
-                >
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-baseline gap-2.5">
-                      <h2
-                        id="todays-tasks-heading"
-                        className="text-lg font-semibold text-[var(--text-color)]"
-                      >
-                        Today&apos;s Tasks
-                      </h2>
-                      <span className="text-xs font-medium text-[var(--muted-color)]">
-                        {homeTasks.length} {homeTasks.length === 1 ? 'task' : 'tasks'}
-                      </span>
+                <div className="order-2 lg:order-1 space-y-5">
+                  {overdueTasks.length > 0 ? (
+                    <section
+                      aria-labelledby="overdue-tasks-heading"
+                      className="rounded-[var(--radius-lg)] border border-[var(--overdue-border)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                    >
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <h2
+                            id="overdue-tasks-heading"
+                            className="text-lg font-semibold text-[var(--text-color)]"
+                          >
+                            Overdue
+                          </h2>
+                          <span
+                            className="inline-flex items-center rounded-[var(--radius-pill)] px-2.5 py-0.5 text-xs font-medium"
+                            style={{
+                              backgroundColor: 'var(--overdue-bg)',
+                              color: 'var(--overdue-fg)',
+                            }}
+                          >
+                            {overdueTasks.length}
+                          </span>
+                        </div>
+                      </div>
+
+                      <TaskList
+                        tasks={overdueTasks}
+                        timeZone={timeZone}
+                        isLoading={false}
+                        errorMessage={null}
+                        pendingTaskId={pendingTaskId}
+                        emptyVariant="today"
+                        onRetry={() => void todayQuery.mutate()}
+                        onToggleComplete={(task) => void handleToggleComplete(task)}
+                        onEdit={openEditDialog}
+                        onDelete={(task) => {
+                          setDeleteError(null);
+                          setDeletingTask(task);
+                        }}
+                        onSelectProject={openProjectFilter}
+                        onSelectTag={openTagFilter}
+                        onTasksChanged={revalidateAll}
+                      />
+                    </section>
+                  ) : null}
+
+                  <section
+                    aria-labelledby="todays-tasks-heading"
+                    className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                  >
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2.5">
+                        <h2
+                          id="todays-tasks-heading"
+                          className="text-lg font-semibold text-[var(--text-color)]"
+                        >
+                          Today&apos;s Tasks
+                        </h2>
+                        <span className="text-xs font-medium text-[var(--muted-color)]">
+                          {todayTasks.length} {todayTasks.length === 1 ? 'task' : 'tasks'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => setActiveView('tasks')}>
+                          View all
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={openCreateDialog}>
+                          + New Task
+                        </Button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Button variant="ghost" size="sm" onClick={() => setActiveView('tasks')}>
-                        View all
-                      </Button>
-                      <Button variant="secondary" size="sm" onClick={openCreateDialog}>
-                        + New Task
-                      </Button>
-                    </div>
-                  </div>
+                    <TaskList
+                      tasks={todayTasks}
+                      timeZone={timeZone}
+                      isLoading={todayQuery.isLoading}
+                      errorMessage={activeErrorMessage(todayQuery.error)}
+                      pendingTaskId={pendingTaskId}
+                      emptyVariant="today"
+                      onRetry={() => void todayQuery.mutate()}
+                      onCreateRequest={() => quickAddInputRef.current?.focus()}
+                      onToggleComplete={(task) => void handleToggleComplete(task)}
+                      onEdit={openEditDialog}
+                      onDelete={(task) => {
+                        setDeleteError(null);
+                        setDeletingTask(task);
+                      }}
+                      onSelectProject={openProjectFilter}
+                      onSelectTag={openTagFilter}
+                      onTasksChanged={revalidateAll}
+                    />
+                  </section>
 
-                  <TaskList
-                    tasks={homeTasks}
-                    timeZone={timeZone}
-                    isLoading={allTasksQuery.isLoading}
-                    errorMessage={activeErrorMessage(allTasksQuery.error)}
-                    pendingTaskId={pendingTaskId}
-                    emptyVariant="home"
-                    onRetry={() => void allTasksQuery.mutate()}
-                    onCreateRequest={() => quickAddInputRef.current?.focus()}
-                    onToggleComplete={(task) => void handleToggleComplete(task)}
-                    onEdit={openEditDialog}
-                    onDelete={(task) => {
-                      setDeleteError(null);
-                      setDeletingTask(task);
-                    }}
-                    onSelectProject={openProjectFilter}
-                    onSelectTag={openTagFilter}
-                    onTasksChanged={revalidateAll}
-                  />
-                </section>
+                  <section
+                    aria-labelledby="undated-tasks-heading"
+                    className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                  >
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2.5">
+                        <h2
+                          id="undated-tasks-heading"
+                          className="text-lg font-semibold text-[var(--text-color)]"
+                        >
+                          Undated Tasks
+                        </h2>
+                        <span className="text-xs font-medium text-[var(--muted-color)]">
+                          {undatedTasks.length} {undatedTasks.length === 1 ? 'task' : 'tasks'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <TaskList
+                      tasks={undatedTasks}
+                      timeZone={timeZone}
+                      isLoading={todayQuery.isLoading}
+                      errorMessage={activeErrorMessage(todayQuery.error)}
+                      pendingTaskId={pendingTaskId}
+                      emptyVariant="undated"
+                      onRetry={() => void todayQuery.mutate()}
+                      onToggleComplete={(task) => void handleToggleComplete(task)}
+                      onEdit={openEditDialog}
+                      onDelete={(task) => {
+                        setDeleteError(null);
+                        setDeletingTask(task);
+                      }}
+                      onSelectProject={openProjectFilter}
+                      onSelectTag={openTagFilter}
+                      onTasksChanged={revalidateAll}
+                    />
+                  </section>
+                </div>
 
                 <div className="order-3 lg:hidden">
                   <TaskStatsCard
@@ -731,6 +878,39 @@ export function PlanoraWorkspace({
                   />
                 </div>
               </div>
+            ) : null}
+
+            {activeView === 'upcoming' ? (
+              <UpcomingView
+                data={upcomingQuery.data}
+                timeZone={timeZone}
+                projects={projects}
+                tags={tags}
+                projectId={upcomingProjectId}
+                tagId={upcomingTagId}
+                includeCompleted={upcomingIncludeCompleted}
+                isLoading={upcomingQuery.isLoading}
+                errorMessage={activeErrorMessage(upcomingQuery.error)}
+                pendingTaskId={pendingTaskId}
+                onProjectChange={setUpcomingProjectId}
+                onTagChange={setUpcomingTagId}
+                onToggleIncludeCompleted={() => setUpcomingIncludeCompleted((prev) => !prev)}
+                onResetFilters={() => {
+                  setUpcomingProjectId('');
+                  setUpcomingTagId('');
+                }}
+                onRetry={() => void upcomingQuery.mutate()}
+                onCreateRequest={openCreateDialog}
+                onToggleComplete={(task) => void handleToggleComplete(task)}
+                onEdit={openEditDialog}
+                onDelete={(task) => {
+                  setDeleteError(null);
+                  setDeletingTask(task);
+                }}
+                onSelectProject={openProjectFilter}
+                onSelectTag={openTagFilter}
+                onTasksChanged={revalidateAll}
+              />
             ) : null}
 
             {activeView === 'tasks' ? (

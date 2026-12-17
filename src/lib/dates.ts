@@ -160,7 +160,30 @@ export function formatTaskDueDateTime(isoOrDate: string | Date, timeZone: string
   }).format(date);
 }
 
-function getZonedParts(date: Date, timeZone: string) {
+export interface ZonedDateParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+export interface ZonedDayBounds {
+  dateKey: string;
+  start: Date;
+  endExclusive: Date;
+}
+
+export interface UpcomingWindowBounds {
+  todayDateKey: string;
+  startDateKey: string;
+  endDateKey: string;
+  start: Date;
+  endExclusive: Date;
+  dayKeys: string[];
+}
+
+export function getZonedParts(date: Date, timeZone: string): ZonedDateParts {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
@@ -183,6 +206,166 @@ function getZonedParts(date: Date, timeZone: string) {
   };
 }
 
+function padTwo(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function formatDateKey(year: number, month: number, day: number): string {
+  return `${year}-${padTwo(month)}-${padTwo(day)}`;
+}
+
+function parseDateKey(value: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+export function addCalendarDays(
+  year: number,
+  month: number,
+  day: number,
+  offsetDays: number,
+): { year: number; month: number; day: number } {
+  const shifted = new Date(Date.UTC(year, month - 1, day + offsetDays));
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  };
+}
+
+export function zonedLocalToUtcDate(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string,
+): Date {
+  const targetUtcMs = Date.UTC(year, month - 1, day, hour, minute);
+  let candidate = new Date(targetUtcMs);
+
+  for (let i = 0; i < 3; i += 1) {
+    const zoned = getZonedParts(candidate, timeZone);
+    const zonedAsUtcMs = Date.UTC(zoned.year, zoned.month - 1, zoned.day, zoned.hour, zoned.minute);
+    const diffMs = targetUtcMs - zonedAsUtcMs;
+    if (diffMs === 0) {
+      break;
+    }
+    candidate = new Date(candidate.getTime() + diffMs);
+  }
+
+  return candidate;
+}
+
+export function getZonedDateKey(isoOrDate: string | Date, timeZone: string): string {
+  const date = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  const { year, month, day } = getZonedParts(date, timeZone);
+  return formatDateKey(year, month, day);
+}
+
+export function getZonedDayBounds(dateOrKey: Date | string, timeZone: string): ZonedDayBounds {
+  const parsedKey = typeof dateOrKey === 'string' ? parseDateKey(dateOrKey) : null;
+  const { year, month, day } = parsedKey
+    ? parsedKey
+    : getZonedParts(dateOrKey instanceof Date ? dateOrKey : new Date(dateOrKey), timeZone);
+
+  const next = addCalendarDays(year, month, day, 1);
+  return {
+    dateKey: formatDateKey(year, month, day),
+    start: zonedLocalToUtcDate(year, month, day, 0, 0, timeZone),
+    endExclusive: zonedLocalToUtcDate(next.year, next.month, next.day, 0, 0, timeZone),
+  };
+}
+
+export function getUpcomingWindowBounds(
+  now: Date,
+  timeZone: string,
+  days: number = 14,
+): UpcomingWindowBounds {
+  const { year, month, day } = getZonedParts(now, timeZone);
+  const todayDateKey = formatDateKey(year, month, day);
+  const tomorrow = addCalendarDays(year, month, day, 1);
+  const endInclusive = addCalendarDays(year, month, day, days);
+  const afterEnd = addCalendarDays(year, month, day, days + 1);
+
+  const dayKeys: string[] = [];
+  for (let offset = 1; offset <= days; offset += 1) {
+    const stepped = addCalendarDays(year, month, day, offset);
+    dayKeys.push(formatDateKey(stepped.year, stepped.month, stepped.day));
+  }
+
+  return {
+    todayDateKey,
+    startDateKey: formatDateKey(tomorrow.year, tomorrow.month, tomorrow.day),
+    endDateKey: formatDateKey(endInclusive.year, endInclusive.month, endInclusive.day),
+    start: zonedLocalToUtcDate(tomorrow.year, tomorrow.month, tomorrow.day, 0, 0, timeZone),
+    endExclusive: zonedLocalToUtcDate(afterEnd.year, afterEnd.month, afterEnd.day, 0, 0, timeZone),
+    dayKeys,
+  };
+}
+
+export function getZonedFilterBounds(
+  dueAfterDate: string | undefined,
+  dueBeforeDate: string | undefined,
+  timeZone: string,
+): { dueAfter?: string; dueBefore?: string } {
+  const result: { dueAfter?: string; dueBefore?: string } = {};
+
+  if (dueAfterDate && parseDateKey(dueAfterDate)) {
+    result.dueAfter = getZonedDayBounds(dueAfterDate, timeZone).start.toISOString();
+  }
+
+  if (dueBeforeDate && parseDateKey(dueBeforeDate)) {
+    const { endExclusive } = getZonedDayBounds(dueBeforeDate, timeZone);
+    result.dueBefore = new Date(endExclusive.getTime() - 1).toISOString();
+  }
+
+  return result;
+}
+
+export function formatUpcomingDayLabel(
+  dateKey: string,
+  todayDateKey: string,
+  timeZone: string,
+): string {
+  const parsed = parseDateKey(dateKey);
+  if (!parsed) {
+    return dateKey;
+  }
+
+  const todayParsed = parseDateKey(todayDateKey);
+  const tomorrowKey = todayParsed
+    ? (() => {
+        const next = addCalendarDays(todayParsed.year, todayParsed.month, todayParsed.day, 1);
+        return formatDateKey(next.year, next.month, next.day);
+      })()
+    : null;
+
+  const noonUtc = zonedLocalToUtcDate(parsed.year, parsed.month, parsed.day, 12, 0, timeZone);
+  const formatted = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(noonUtc);
+
+  return tomorrowKey === dateKey ? `Tomorrow — ${formatted}` : formatted;
+}
+
 export function toDateTimeLocalInput(isoOrDate: string | Date | null, timeZone: string): string {
   if (!isoOrDate) {
     return '';
@@ -192,8 +375,7 @@ export function toDateTimeLocalInput(isoOrDate: string | Date | null, timeZone: 
     return '';
   }
   const { year, month, day, hour, minute } = getZonedParts(date, timeZone);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`;
+  return `${year}-${padTwo(month)}-${padTwo(day)}T${padTwo(hour)}:${padTwo(minute)}`;
 }
 
 export function fromDateTimeLocalInput(value: string, timeZone: string): string | null {
@@ -211,18 +393,5 @@ export function fromDateTimeLocalInput(value: string, timeZone: string): string 
   const hour = Number(match[4]);
   const minute = Number(match[5]);
 
-  const targetUtcMs = Date.UTC(year, month - 1, day, hour, minute);
-  let candidate = new Date(targetUtcMs);
-
-  for (let i = 0; i < 2; i += 1) {
-    const zoned = getZonedParts(candidate, timeZone);
-    const zonedAsUtcMs = Date.UTC(zoned.year, zoned.month - 1, zoned.day, zoned.hour, zoned.minute);
-    const diffMs = targetUtcMs - zonedAsUtcMs;
-    if (diffMs === 0) {
-      break;
-    }
-    candidate = new Date(candidate.getTime() + diffMs);
-  }
-
-  return candidate.toISOString();
+  return zonedLocalToUtcDate(year, month, day, hour, minute, timeZone).toISOString();
 }

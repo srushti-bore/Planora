@@ -15,6 +15,8 @@ export type TaskSortBy = z.infer<typeof taskSortBySchema>;
 export const taskSortOrderSchema = z.enum(['asc', 'desc']);
 export type TaskSortOrder = z.infer<typeof taskSortOrderSchema>;
 
+export const UPCOMING_HORIZON_DAYS = 14;
+
 export const taskIdSchema = z.string().uuid('Invalid task ID format');
 
 const isoDateTimeSchema = z
@@ -97,6 +99,19 @@ export const listTrashQuerySchema = z.object({
 
 export type ListTrashQuery = z.infer<typeof listTrashQuerySchema>;
 
+export const upcomingTasksQuerySchema = z
+  .object({
+    includeCompleted: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => value === 'true'),
+    projectId: z.union([z.literal('unassigned'), projectIdSchema]).optional(),
+    tagId: tagIdSchema.optional(),
+  })
+  .strict();
+
+export type UpcomingTasksQuery = z.infer<typeof upcomingTasksQuerySchema>;
+
 export interface TaskDto {
   id: string;
   userId: string;
@@ -117,4 +132,30 @@ export interface TrashedTaskDto extends TaskDto {
   deletedAt: string;
   expiresAt: string;
   daysRemaining: number;
+}
+
+export interface TodayTasksResponseDto {
+  meta: {
+    timeZone: string;
+    todayDateKey: string;
+  };
+  overdue: TaskDto[];
+  today: TaskDto[];
+  undated: TaskDto[];
+}
+
+export interface UpcomingDayGroupDto {
+  dateKey: string;
+  label: string;
+  tasks: TaskDto[];
+}
+
+export interface UpcomingTasksResponseDto {
+  meta: {
+    timeZone: string;
+    startDateKey: string;
+    endDateKey: string;
+    days: number;
+  };
+  groups: UpcomingDayGroupDto[];
 }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  UPCOMING_HORIZON_DAYS,
   createTaskSchema,
   listTasksQuerySchema,
   listTrashQuerySchema,
   taskIdSchema,
+  upcomingTasksQuerySchema,
   updateTaskSchema,
 } from '@/validation/task.schema';
 
@@ -47,5 +49,26 @@ describe('Task Zod validation schemas (FR-TASK-008)', () => {
     expect(listTrashQuerySchema.parse({ limit: '50' })).toEqual({ limit: 50 });
     expect(listTrashQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
     expect(listTrashQuerySchema.safeParse({ limit: 1001 }).success).toBe(false);
+  });
+
+  it('enforces fixed 14-day horizon and strict upcomingTasksQuerySchema (FR-EXT-003, PO-1B-EDGE-07)', () => {
+    expect(UPCOMING_HORIZON_DAYS).toBe(14);
+    expect(upcomingTasksQuerySchema.parse({})).toEqual({ includeCompleted: false });
+    expect(
+      upcomingTasksQuerySchema.parse({
+        includeCompleted: 'true',
+        projectId: 'unassigned',
+        tagId: '123e4567-e89b-42d3-a456-426614174000',
+      }),
+    ).toEqual({
+      includeCompleted: true,
+      projectId: 'unassigned',
+      tagId: '123e4567-e89b-42d3-a456-426614174000',
+    });
+
+    // Reject horizon expansion / unknown params
+    expect(upcomingTasksQuerySchema.safeParse({ days: '15' }).success).toBe(false);
+    expect(upcomingTasksQuerySchema.safeParse({ days: '30' }).success).toBe(false);
+    expect(upcomingTasksQuerySchema.safeParse({ includeCompleted: 'yes' }).success).toBe(false);
   });
 });

@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   TRASH_RETENTION_DAYS,
+  addCalendarDays,
   formatTaskDueDateTime,
   formatTaskDueTime,
+  formatUpcomingDayLabel,
   fromDateTimeLocalInput,
   getTimePeriod,
   getTimePeriodMetadata,
   getTrashCutoffDate,
   getTrashDaysRemaining,
   getTrashExpiresAt,
+  getUpcomingWindowBounds,
+  getZonedDateKey,
+  getZonedDayBounds,
+  getZonedFilterBounds,
   isTaskOverdue,
   isWithinTrashRetention,
   toDateTimeLocalInput,
@@ -78,5 +84,64 @@ describe('Time-period and date helpers (Phase 1 UI/UX, FR-UI-004)', () => {
     const deletedRecent = new Date(now.getTime() - 2.5 * 24 * 60 * 60 * 1000);
     expect(getTrashExpiresAt(deletedRecent).toISOString()).toBe('2027-01-13T00:00:00.000Z');
     expect(getTrashDaysRemaining(deletedRecent, now)).toBe(28);
+  });
+
+  it('resolves exact APP_TIMEZONE day bounds across midnight in Asia/Kolkata and UTC (FR-EXT-003, AC-1B-009)', () => {
+    const nowIst = new Date('2026-12-17T18:29:59.000Z'); // 23:59:59 IST on Dec 17
+    const dec17Ist = getZonedDayBounds(nowIst, 'Asia/Kolkata');
+    expect(dec17Ist.dateKey).toBe('2026-12-17');
+    expect(dec17Ist.start.toISOString()).toBe('2026-12-16T18:30:00.000Z');
+    expect(dec17Ist.endExclusive.toISOString()).toBe('2026-12-17T18:30:00.000Z');
+
+    // 1 second later is 00:00:00 IST on Dec 18
+    const dec18Ist = getZonedDayBounds(new Date('2026-12-17T18:30:00.000Z'), 'Asia/Kolkata');
+    expect(dec18Ist.dateKey).toBe('2026-12-18');
+    expect(getZonedDateKey('2026-12-17T20:30:00.000Z', 'Asia/Kolkata')).toBe('2026-12-18');
+
+    // UTC day bounds
+    const dec17Utc = getZonedDayBounds('2026-12-17', 'UTC');
+    expect(dec17Utc.start.toISOString()).toBe('2026-12-17T00:00:00.000Z');
+    expect(dec17Utc.endExclusive.toISOString()).toBe('2026-12-18T00:00:00.000Z');
+  });
+
+  it('handles 23-hour spring-forward and 25-hour fall-back DST transitions in America/New_York (AC-1B-009)', () => {
+    // Spring-forward: 2026-03-08 (EST UTC-5 -> EDT UTC-4 at 02:00) = 23-hour day
+    const springBounds = getZonedDayBounds('2026-03-08', 'America/New_York');
+    expect(springBounds.start.toISOString()).toBe('2026-03-08T05:00:00.000Z');
+    expect(springBounds.endExclusive.toISOString()).toBe('2026-03-09T04:00:00.000Z');
+    expect(springBounds.endExclusive.getTime() - springBounds.start.getTime()).toBe(
+      23 * 60 * 60 * 1000,
+    );
+
+    // Fall-back: 2026-11-01 (EDT UTC-4 -> EST UTC-5 at 02:00) = 25-hour day
+    const fallBounds = getZonedDayBounds('2026-11-01', 'America/New_York');
+    expect(fallBounds.start.toISOString()).toBe('2026-11-01T04:00:00.000Z');
+    expect(fallBounds.endExclusive.toISOString()).toBe('2026-11-02T05:00:00.000Z');
+    expect(fallBounds.endExclusive.getTime() - fallBounds.start.getTime()).toBe(
+      25 * 60 * 60 * 1000,
+    );
+
+    expect(addCalendarDays(2026, 2, 28, 1)).toEqual({ year: 2026, month: 3, day: 1 });
+  });
+
+  it('computes fixed 14-day inclusive Upcoming window, filter bounds, and labels (PO-1B-EDGE-07, TD-UI-002)', () => {
+    const now = new Date('2026-12-17T09:30:00.000Z'); // 15:00 IST on Dec 17
+    const window = getUpcomingWindowBounds(now, 'Asia/Kolkata', 14);
+    expect(window.todayDateKey).toBe('2026-12-17');
+    expect(window.startDateKey).toBe('2026-12-18');
+    expect(window.endDateKey).toBe('2026-12-31');
+    expect(window.dayKeys).toHaveLength(14);
+    expect(window.start.toISOString()).toBe('2026-12-17T18:30:00.000Z');
+    expect(window.endExclusive.toISOString()).toBe('2026-12-31T18:30:00.000Z');
+
+    expect(formatUpcomingDayLabel('2026-12-18', '2026-12-17', 'Asia/Kolkata')).toBe(
+      'Tomorrow — Fri, Dec 18',
+    );
+    expect(formatUpcomingDayLabel('2026-12-19', '2026-12-17', 'Asia/Kolkata')).toBe('Sat, Dec 19');
+
+    expect(getZonedFilterBounds('2026-12-17', '2026-12-17', 'Asia/Kolkata')).toEqual({
+      dueAfter: '2026-12-16T18:30:00.000Z',
+      dueBefore: '2026-12-17T18:29:59.999Z',
+    });
   });
 });

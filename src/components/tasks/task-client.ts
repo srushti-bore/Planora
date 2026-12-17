@@ -14,16 +14,38 @@ import type {
   CreateTaskFormInput,
   ListTasksQuery,
   TaskDto,
+  TodayTasksResponseDto,
   TrashedTaskDto,
+  UpcomingTasksResponseDto,
   UpdateTaskInput,
 } from '@/validation/task.schema';
 
 export const TRASH_URL = '/api/trash';
+export const TODAY_URL = '/api/tasks/today';
 export const PROJECTS_ALL_URL = '/api/projects?status=all';
 export const TAGS_URL = '/api/tags';
 
 export function buildSubtasksUrl(taskId: string): string {
   return `/api/tasks/${taskId}/subtasks`;
+}
+
+export function buildUpcomingUrl(query?: {
+  includeCompleted?: boolean;
+  projectId?: string;
+  tagId?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (query?.includeCompleted) {
+    params.set('includeCompleted', 'true');
+  }
+  if (query?.projectId) {
+    params.set('projectId', query.projectId);
+  }
+  if (query?.tagId) {
+    params.set('tagId', query.tagId);
+  }
+  const qs = params.toString();
+  return qs ? `/api/tasks/upcoming?${qs}` : '/api/tasks/upcoming';
 }
 
 export class TaskClientError extends Error {
@@ -111,6 +133,22 @@ export async function fetchTasks(url: string): Promise<TaskDto[]> {
   }
   const data = (await response.json()) as { tasks: TaskDto[] };
   return data.tasks;
+}
+
+export async function fetchTodayTasks(url: string = TODAY_URL): Promise<TodayTasksResponseDto> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as TodayTasksResponseDto;
+}
+
+export async function fetchUpcomingTasks(url: string): Promise<UpcomingTasksResponseDto> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as UpcomingTasksResponseDto;
 }
 
 export async function createTaskRequest(input: CreateTaskFormInput): Promise<TaskDto> {

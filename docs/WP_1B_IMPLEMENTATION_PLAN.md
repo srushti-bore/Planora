@@ -15,16 +15,18 @@
 ## 1. Authoritative Inputs & Repository Baseline
 
 ### 1.1 Files Inspected
+
 - **Governance & Process:** [AGENTS.md](../AGENTS.md), [docs/SRS.md](SRS.md) (v1.2), [docs/PHASES.md](PHASES.md), [docs/ARCHITECTURE.md](ARCHITECTURE.md), [docs/SECURITY.md](SECURITY.md), [docs/PROCESS.md](PROCESS.md), [docs/DOCUMENTATION_BASELINE.md](DOCUMENTATION_BASELINE.md), [docs/TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), [docs/REPO_MEMORY.md](REPO_MEMORY.md), [README.md](../README.md).
-  - *Note on `docs/DECISIONS.md`:* No `docs/DECISIONS.md` file exists in the repository; the authoritative decision register is [SRS.md §15](SRS.md#L958-L1008) (`D-001`–`D-044`), supplemented by [ARCHITECTURE.md §12](ARCHITECTURE.md#L290-L300) and [REPO_MEMORY.md §2](REPO_MEMORY.md#L52-L58).
+  - _Note on `docs/DECISIONS.md`:_ No `docs/DECISIONS.md` file exists in the repository; the authoritative decision register is [SRS.md §15](SRS.md#L958-L1008) (`D-001`–`D-044`), supplemented by [ARCHITECTURE.md §12](ARCHITECTURE.md#L290-L300) and [REPO_MEMORY.md §2](REPO_MEMORY.md#L52-L58).
 - **Phase 1 Plans, Prompts & Design Reference:** [docs/PHASE1_FINAL_IMPLEMENTATION_PLAN.md](PHASE1_FINAL_IMPLEMENTATION_PLAN.md), [docs/API.md](API.md), [prompt/phase1-uiux-design-integration-prompt.md](../prompt/phase1-uiux-design-integration-prompt.md), [docs/Planora_UIUX_Design_Reference_Package/ANTIGRAVITY_IMPLEMENTATION_BRIEF.md](Planora_UIUX_Design_Reference_Package/ANTIGRAVITY_IMPLEMENTATION_BRIEF.md).
-- **Tooling & Config:** [package.json](../package.json), [eslint.config.mjs](../eslint.config.mjs), [vitest.config.mts](../vitest.config.mts), [drizzle.config.ts](../drizzle.config.ts), [.env.example](../.env.example). *(Per `PROCESS.md` §2 and strict read-only rules, `.env` / `.env.local` were not read or inspected.)*
+- **Tooling & Config:** [package.json](../package.json), [eslint.config.mjs](../eslint.config.mjs), [vitest.config.mts](../vitest.config.mts), [drizzle.config.ts](../drizzle.config.ts), [.env.example](../.env.example). _(Per `PROCESS.md` §2 and strict read-only rules, `.env` / `.env.local` were not read or inspected.)_
 - **Database & Migrations:** [src/db/schema.ts](../src/db/schema.ts), [src/db/client.ts](../src/db/client.ts), [drizzle/0000_icy_slipstream.sql](../drizzle/0000_icy_slipstream.sql).
 - **Backend Layers:** [src/validation/task.schema.ts](../src/validation/task.schema.ts), [src/repositories/task.repository.ts](../src/repositories/task.repository.ts), [src/services/task.service.ts](../src/services/task.service.ts), [src/app/api/tasks/route.ts](../src/app/api/tasks/route.ts), [src/app/api/tasks/[id]/route.ts](../src/app/api/tasks/%5Bid%5D/route.ts), [src/app/api/tasks/[id]/complete/route.ts](../src/app/api/tasks/%5Bid%5D/complete/route.ts), [src/lib/dates.ts](../src/lib/dates.ts), [src/lib/errors.ts](../src/lib/errors.ts), [src/lib/http.ts](../src/lib/http.ts), [src/lib/env.ts](../src/lib/env.ts), [src/lib/current-user.ts](../src/lib/current-user.ts).
 - **Frontend Layers:** [src/app/layout.tsx](../src/app/layout.tsx), [src/app/page.tsx](../src/app/page.tsx), [src/app/globals.css](../src/app/globals.css), [src/components/ui/ThemeProvider.tsx](../src/components/ui/ThemeProvider.tsx), [src/components/ui/ConfirmDialog.tsx](../src/components/ui/ConfirmDialog.tsx), [src/components/tasks/PlanoraWorkspace.tsx](../src/components/tasks/PlanoraWorkspace.tsx), [src/components/tasks/QuickAddCard.tsx](../src/components/tasks/QuickAddCard.tsx), [src/components/tasks/TaskFilters.tsx](../src/components/tasks/TaskFilters.tsx), [src/components/tasks/TaskFormDialog.tsx](../src/components/tasks/TaskFormDialog.tsx), [src/components/tasks/TaskList.tsx](../src/components/tasks/TaskList.tsx), [src/components/tasks/TaskItem.tsx](../src/components/tasks/TaskItem.tsx), [src/components/tasks/SettingsView.tsx](../src/components/tasks/SettingsView.tsx), [src/components/tasks/task-client.ts](../src/components/tasks/task-client.ts).
 - **Tests:** [tests/unit/task.schema.test.ts](../tests/unit/task.schema.test.ts), [tests/unit/task.service.test.ts](../tests/unit/task.service.test.ts), [tests/unit/dates-period.test.ts](../tests/unit/dates-period.test.ts), [tests/integration/task.repository.test.ts](../tests/integration/task.repository.test.ts), [tests/integration/tasks-api.test.ts](../tests/integration/tasks-api.test.ts).
 
 ### 1.2 Verified Existing Capabilities & Constraints
+
 1. **Strict Layer Boundaries ([eslint.config.mjs](../eslint.config.mjs)):** `app/api -> services -> repositories -> db`, `components -> /api/*` (via `task-client.ts`), `validation` & `lib` shared safely. Enforced automatically by `no-restricted-imports`.
 2. **Current Data Model ([src/db/schema.ts](../src/db/schema.ts)):** Single enum `task_priority` (`LOW | MEDIUM | HIGH`) and single table `tasks` (`id uuid PK`, `user_id text`, `title varchar(200)`, `description text`, `completed boolean`, `due_date timestamptz`, `priority task_priority`, `created_at timestamptz`, `updated_at timestamptz`) with indexes `tasks_user_completed_idx` and `tasks_user_due_date_idx`.
 3. **Current REST API ([docs/API.md](API.md)):** `GET /api/health`, `GET/POST /api/tasks`, `GET/PATCH/DELETE /api/tasks/:id`, `POST /api/tasks/:id/complete`. All routes resolve `userId` via `getCurrentUserId()` and use `handleRoute()` with `x-request-id` and uniform error mapping (`VALIDATION_ERROR`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `MODEL_UNAVAILABLE`, `INTERNAL`).
@@ -42,14 +44,14 @@
 
 All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are silently merged, dropped, or downgraded:
 
-| ID | Extension | Current Repo Status |
-|---|---|---|
-| `FR-EXT-001` | Projects, categories and tags | **Not implemented** — Approved model: **Projects (1:N) + Tags (M:N); no separate Categories** (`D-045`) |
-| `FR-EXT-002` | Subtasks and checklists | **Not implemented** — Approved model: **Flat checklist (1 level); auto-complete parent when all subtasks complete** (`D-046`) |
-| `FR-EXT-003` | Today and Upcoming views | **Partially present / misnamed UI only** — Approved Home view: **Today's due tasks + separate Undated Tasks section**, plus **Upcoming view** (`D-047`) |
-| `FR-EXT-004` | Bulk select, complete and delete | **Not implemented** — Approved model: **Bulk Complete + Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6** (`D-048`, `FR-SAFE-001`) |
-| `FR-EXT-005` | Trash and undo (soft delete) | **Not implemented** — Approved retention: **30 days** (`D-049`) |
-| `FR-EXT-006` | Recurring tasks | **Not implemented** — Approved strategy: **Next-on-completion** (`D-050`) |
+| ID           | Extension                             | Current Repo Status                                                                                                                                                                               |
+| ------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FR-EXT-001` | Projects, categories and tags         | **Not implemented** — Approved model: **Projects (1:N) + Tags (M:N); no separate Categories** (`D-045`)                                                                                           |
+| `FR-EXT-002` | Subtasks and checklists               | **Not implemented** — Approved model: **Flat checklist (1 level); auto-complete parent when all subtasks complete** (`D-046`)                                                                     |
+| `FR-EXT-003` | Today and Upcoming views              | **Partially present / misnamed UI only** — Approved Home view: **Today's due tasks + separate Undated Tasks section**, plus **Upcoming view** (`D-047`)                                           |
+| `FR-EXT-004` | Bulk select, complete and delete      | **Not implemented** — Approved model: **Bulk Complete + Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6** (`D-048`, `FR-SAFE-001`)                                           |
+| `FR-EXT-005` | Trash and undo (soft delete)          | **Not implemented** — Approved retention: **30 days** (`D-049`)                                                                                                                                   |
+| `FR-EXT-006` | Recurring tasks                       | **Not implemented** — Approved strategy: **Next-on-completion** (`D-050`)                                                                                                                         |
 | `FR-EXT-007` | Kanban or calendar view and dark mode | **Split status:** **Dark mode** (`System`/`Light`/`Dark`) is **verified & confirmed** (`D-040`, reuse existing Phase 1 implementation); **Calendar view** selected, **Kanban excluded** (`D-051`) |
 
 ---
@@ -62,9 +64,9 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
 2. **Reusable Structures & Components:**
    - `tasks.userId` ownership pattern and `user_id`-scoped Drizzle helpers in `task.repository.ts`.
    - `handleRoute()`, `AppError` (`ConflictError`, `NotFoundError`, `ValidationError`), `ConfirmDialog.tsx`, `TaskFilters.tsx`, `TaskFormDialog.tsx`, `QuickAddCard.tsx`, `TaskItem.tsx`, and `PlanoraWorkspace.tsx` sidebar navigation.
-3. **Missing Functionality:** Project CRUD, tag creation/reuse/detachment, task assignment/filtering by project and tags, unique name enforcement per user, and safe deletion/reassignment behavior. *(No separate Categories implementation per `D-045`.)*
+3. **Missing Functionality:** Project CRUD, tag creation/reuse/detachment, task assignment/filtering by project and tags, unique name enforcement per user, and safe deletion/reassignment behavior. _(No separate Categories implementation per `D-045`.)_
 4. **Required Schema Changes (Approved Option C1 — `D-045`):**
-   - `projects` table: `id uuid PK defaultRandom()`, `user_id text not null default 'local-user'`, `name varchar(80) not null`, `color_key varchar(24) not null default 'slate'` *(enum/allowlist aligned with Planora palette — no green)*, `archived boolean not null default false`, `created_at timestamptz`, `updated_at timestamptz`. Unique index on `(user_id, lower(name))`; index on `(user_id, archived)`.
+   - `projects` table: `id uuid PK defaultRandom()`, `user_id text not null default 'local-user'`, `name varchar(80) not null`, `color_key varchar(24) not null default 'slate'` _(enum/allowlist aligned with Planora palette — no green)_, `archived boolean not null default false`, `created_at timestamptz`, `updated_at timestamptz`. Unique index on `(user_id, lower(name))`; index on `(user_id, archived)`.
    - `tasks.project_id uuid null` FK -> `projects.id` (`ON DELETE SET NULL`), index `tasks_user_project_idx (user_id, project_id)`.
    - `tags` table: `id uuid PK defaultRandom()`, `user_id text not null`, `name varchar(40) not null`, `color_key varchar(24) not null default 'sky'`, `created_at timestamptz`. Unique index on `(user_id, lower(name))`.
    - `task_tags` join table: `task_id uuid not null FK -> tasks.id (ON DELETE CASCADE)`, `tag_id uuid not null FK -> tags.id (ON DELETE CASCADE)`, composite PK `(task_id, tag_id)`, index on `(tag_id, task_id)`.
@@ -86,7 +88,7 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
    - Integration (`planora_test`): 2-user isolation (`FR-TASK-010`) ensuring User A cannot attach User B's `projectId` or `tagId` to User A's task; cascade/unassign checks; batched tag listing `< 300ms` p95 (`NFR-PERF-001`).
    - UI: Browser DevTools verification across `360px`–`1440px` and Light/Dark themes (or Vitest DOM tests if DOM test tooling is approved).
 10. **Dependencies:** Soft dependency on `WP-1B-02` (`deleted_at` filtering so project/tag task counts exclude trashed tasks). Referenced by `FR-EXT-003`, `FR-EXT-005`, `FR-EXT-007` (Calendar filtering by project/tag).
-11. **Security, Integrity & Performance:** Cross-tenant IDOR prevention when linking `projectId` or `tagIds` (must verify ownership of *every* referenced ID inside the transaction before insert/update). Enforce `MAX_TAGS_PER_TASK = 20` (`PO-1B-EDGE-07`) to prevent unbounded payload/DOM growth.
+11. **Security, Integrity & Performance:** Cross-tenant IDOR prevention when linking `projectId` or `tagIds` (must verify ownership of _every_ referenced ID inside the transaction before insert/update). Enforce `MAX_TAGS_PER_TASK = 20` (`PO-1B-EDGE-07`) to prevent unbounded payload/DOM growth.
 
 ---
 
@@ -98,7 +100,7 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
 4. **Required Schema Changes (Approved Option D1 — `task_subtasks` flat checklist, `D-046`):**
    - `task_subtasks` table: `id uuid PK defaultRandom()`, `task_id uuid not null FK -> tasks.id (ON DELETE CASCADE)`, `user_id text not null`, `title varchar(200) not null`, `completed boolean not null default false`, `position integer not null default 0`, `created_at timestamptz`, `updated_at timestamptz`.
    - Index `task_subtasks_task_pos_idx (user_id, task_id, position)`.
-   - *(No nested subtasks / no self-referential `tasks.parent_task_id` — circular parent-child relationships are structurally impossible.)*
+   - _(No nested subtasks / no self-referential `tasks.parent_task_id` — circular parent-child relationships are structurally impossible.)_
 5. **Required Migrations:** Additive migration creating `task_subtasks` + index. Zero impact on existing `tasks` rows.
 6. **Repository & Service Changes:**
    - `subtask.repository.ts` (scoped by both `user_id` and `task_id`, plus parent task existence/non-deleted check).
@@ -132,7 +134,7 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
    - Extend `src/lib/dates.ts` with `getZonedDayBounds(date, timeZone)` and `getUpcomingWindowBounds(date, days, timeZone)`.
    - Add `taskService.getToday(userId, timeZone, options)` and `taskService.getUpcoming(userId, timeZone, options)` (or dedicated `view: 'today' | 'upcoming'` handling in `listTasksQuerySchema` / dedicated endpoints) so boundary logic lives in `services`/`lib`, never duplicated in React components.
 7. **API Endpoints & Validation:**
-   - Either extend `GET /api/tasks` with `view=today|upcoming` + `upcomingDays` (`7|14|30`) + `includeOverdue` + cursor/offset pagination, OR add `GET /api/tasks/today` and `GET /api/tasks/upcoming` (returning grouped sections `{ overdue, today }` / `{ groups: [{ dateKey, label, tasks }] }`).
+   - Dedicated `GET /api/tasks/today` (returning `{ meta, overdue, today, undated }`) and `GET /api/tasks/upcoming` (fixed `14`-day inclusive horizon per `PO-1B-EDGE-07`, optional `includeCompleted`, `projectId`, `tagId` filters — no `days > 14` override).
    - Fix `TaskFilters.tsx` / `PlanoraWorkspace.tsx` lines 159–160 where date filter inputs currently append `.000Z` UTC instead of `APP_TIMEZONE` day bounds!
 8. **Frontend Components & Interaction Requirements:**
    - Reconcile `Home` (`D-047`, resolving `TD-UI-001`): Home renders **Today's Tasks** (due today in `APP_TIMEZONE` + separate **Overdue** section per `PO-1B-EDGE-06`) **and a separate `Undated Tasks` section** (`dueDate === null`), plus a dedicated **Upcoming** view (`14`-day default horizon per `PO-1B-EDGE-07`) in sidebar/mobile nav (respecting `360px` nav constraints!).
@@ -156,7 +158,7 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
 6. **Repository & Service Changes:**
    - `task.repository.ts`: `completeMany(userId, ids)` and `softDeleteMany(userId, ids)` using `inArray(tasks.id, ids)` AND `eq(tasks.userId, userId)` AND `isNull(tasks.deletedAt)` inside a single transaction (`NFR-REL-002`).
    - **Critical Atomicity / Ownership Rule:** Verify `foundRows.length === uniqueIds.length` inside the transaction before mutating; if any ID is missing, trashed, or owned by another user, abort transaction and throw `NotFoundError` (`404`) so partial cross-user leakage or partial failure cannot occur!
-   - *(If `FR-EXT-006` Recurring Tasks is active: bulk completing recurring tasks must also generate next occurrences atomically in the transaction without duplicates.)*
+   - _(If `FR-EXT-006` Recurring Tasks is active: bulk completing recurring tasks must also generate next occurrences atomically in the transaction without duplicates.)_
 7. **API Endpoints & Validation:**
    - `src/validation/task.schema.ts`: `bulkTaskIdsSchema` (`z.array(taskIdSchema).min(1).max(100)` per `PO-1B-EDGE-07`).
    - `POST /api/tasks/bulk-complete` -> returns `{ updatedCount, tasks }`.
@@ -216,7 +218,7 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
 3. **Missing Functionality:** Recurrence rule definitions, validation, timezone-safe next-occurrence calculation (including month-end clamping & DST preservation), atomic occurrence generation on completion, duplicate prevention, skip/stop series actions, and UI controls.
 4. **Required Schema Changes (Approved Option G1 — Next-on-complete + `recurrence_rules`, `D-050`):**
    - `recurrence_frequency` enum: `'DAILY' | 'WEEKLY' | 'MONTHLY' | 'CUSTOM_DAYS'`.
-   - `recurrence_rules` table: `id uuid PK`, `user_id text not null`, `title varchar(200) not null`, `description text null`, `priority task_priority not null default 'MEDIUM'`, `project_id uuid null FK -> projects.id (ON DELETE SET NULL)`, `frequency recurrence_frequency not null`, `interval integer not null default 1`, `days_of_week smallint[] null` *(0–6 for WEEKLY)*, `day_of_month smallint null` *(1–31 for MONTHLY)*, `time_of_day varchar(5) null` *(`HH:mm` in `timezone`)*, `timezone text not null default 'Asia/Kolkata'`, `starts_at timestamptz not null`, `ends_at timestamptz null`, `max_occurrences integer null`, `generated_count integer not null default 1`, `active boolean not null default true`, `created_at timestamptz`, `updated_at timestamptz`.
+   - `recurrence_rules` table: `id uuid PK`, `user_id text not null`, `title varchar(200) not null`, `description text null`, `priority task_priority not null default 'MEDIUM'`, `project_id uuid null FK -> projects.id (ON DELETE SET NULL)`, `frequency recurrence_frequency not null`, `interval integer not null default 1`, `days_of_week smallint[] null` _(0–6 for WEEKLY)_, `day_of_month smallint null` _(1–31 for MONTHLY)_, `time_of_day varchar(5) null` _(`HH:mm` in `timezone`)_, `timezone text not null default 'Asia/Kolkata'`, `starts_at timestamptz not null`, `ends_at timestamptz null`, `max_occurrences integer null`, `generated_count integer not null default 1`, `active boolean not null default true`, `created_at timestamptz`, `updated_at timestamptz`.
    - On `tasks`: `recurrence_rule_id uuid null FK -> recurrence_rules.id (ON DELETE SET NULL)`, `occurrence_index integer null`, `occurrence_status enum('ACTIVE','SKIPPED')` (or boolean `skipped`).
    - **Duplicate-prevention unique index:** `UNIQUE (recurrence_rule_id, occurrence_index)` where `recurrence_rule_id IS NOT NULL`.
 5. **Required Migrations:** Additive migration creating `recurrence_frequency`, `recurrence_rules`, adding nullable `recurrence_rule_id` + `occurrence_index` to `tasks`, and adding the partial unique index.
@@ -267,22 +269,27 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
 ## 4. Architectural & Product Decisions — Approved Baseline & Remaining Semantics
 
 ### A. Dark Mode — `D-040` (`FR-EXT-007`) — **APPROVED (`D-040` Confirmed)**
+
 - **Verified Implementation:** Inspected [layout.tsx](../src/app/layout.tsx), [ThemeProvider.tsx](../src/components/ui/ThemeProvider.tsx), [SettingsView.tsx](../src/components/tasks/SettingsView.tsx), and [globals.css](../src/app/globals.css). `System` (OS default), `Light`, and `Dark` modes + `localStorage` persistence (`planora-theme`) + Night midnight-blue sky preservation are live and verified (`npm.cmd run lint`, `typecheck`, and `21/21` unit tests pass).
 - **Approved Scope (`D-040`):** Formally `Confirmed` in [SRS.md §15](SRS.md#L1003). Existing Phase 1 Dark Mode is **reused, not rebuilt**; Phase 1B only verifies token/contrast compliance across newly added UI views.
 
 ### B. Bulk Operations and Destructive-Action Safety (`FR-EXT-004` vs. `FR-SAFE-001`) — **APPROVED (`D-048`)**
+
 - **Approved Scope (`D-048`):** Deliver **Bulk Complete** (`POST /api/tasks/bulk-complete`) and **Bulk Move-to-Trash** (`POST /api/tasks/bulk-trash`, reversible soft-delete dependent on `FR-EXT-005`) protected by UI `ConfirmDialog` (`FR-UI-005`).
 - **Deferred to Phase 6:** **Permanent bulk deletion** (`POST /api/tasks/bulk-delete` and `DELETE /api/trash` Empty-All) is **explicitly excluded from Phase 1B** and deferred until Phase 6 delivers `pending_actions` + `ConfirmationService` (`FR-SAFE-001`, `FR-SAFE-002`). Phase 6 safety infrastructure is never bypassed.
 
 ### C. Projects and Tags (`FR-EXT-001`) — **APPROVED (`D-045`)**
+
 - **Approved Model (`D-045`):** **Projects (1:N via `tasks.project_id`, `ON DELETE SET NULL`) + reusable per-user Tags (M:N via `task_tags`)**. **No separate `categories` table or category CRUD is included.**
 - **Ownership & Isolation:** Both `projects` and `tags` carry `user_id`; every write verifies ownership of `projectId` and all `tagIds[]` inside a single DB transaction.
 
 ### D. Subtasks and Checklist (`FR-EXT-002`) — **APPROVED (`D-046`)**
+
 - **Approved Model (`D-046`):** Dedicated flat `task_subtasks` checklist table (`depth = 1`, no nested sub-subtasks, zero circular parent-child possibility).
-- **Approved Parent Auto-Completion (`D-046`):** Completing the last remaining pending subtask **automatically completes the parent task** inside the same DB transaction (`NFR-REL-002`). *(See §4.I for edge-case semantics when manually completing a parent or reopening a subtask.)*
+- **Approved Parent Auto-Completion (`D-046`):** Completing the last remaining pending subtask **automatically completes the parent task** inside the same DB transaction (`NFR-REL-002`). _(See §4.I for edge-case semantics when manually completing a parent or reopening a subtask.)_
 
 ### E. Today and Upcoming (`FR-EXT-003`) — **APPROVED (`D-047`)**
+
 - **Approved Home View (`D-047`):** Reconciles `TD-UI-001` so **Home** displays:
   1. **Today's Tasks** (`due_date` in `[startOfToday, startOfTomorrow)` in `APP_TIMEZONE`, plus Overdue handling), AND
   2. **Undated Tasks** (`due_date IS NULL`) in a **separate section** on Home.
@@ -290,33 +297,36 @@ All seven extensions from `SRS.md` §4.9 are preserved distinctly—none are sil
 - **DST Safety:** Uses calendar-part `(year, month, day)` increments resolved to `00:00` in `APP_TIMEZONE` via `getZonedParts` iteration (never `ts + 86_400_000`).
 
 ### F. Trash and Undo (`FR-EXT-005`) — **APPROVED (`D-049`)**
+
 - **Approved Retention (`D-049`):** `30`-day soft-delete retention (`tasks.deleted_at timestamptz null`).
 - **Contract & Associations:** `DELETE /api/tasks/:id` soft-deletes (`204`), hiding the task from `/api/tasks*` (`GET :id` -> `404`). `POST /api/tasks/:id/restore` clears `deleted_at`. Soft-deleted tasks preserve `task_subtasks`, `task_tags`, and `project_id`. `DELETE /api/trash/:id` performs single-task permanent delete with `ConfirmDialog`.
 
 ### G. Recurring Tasks (`FR-EXT-006`) — **APPROVED (`D-050`)**
+
 - **Approved Strategy (`D-050`):** **Next-on-completion** (`recurrence_rules` + `tasks.recurrence_rule_id` + `tasks.occurrence_index`). Completing an active recurring task atomically spawns `occurrence_index + 1` inside the completion transaction, guarded by `UNIQUE (recurrence_rule_id, occurrence_index)` and `WHERE completed = false` to prevent duplicates under concurrent requests.
 
 ### H. Calendar View Selected; Kanban Excluded (`FR-EXT-007`) — **APPROVED (`D-051`)**
+
 - **Approved View (`D-051`):** **Calendar view** is selected (`FR-EXT-007`); **Kanban is explicitly excluded** from Phase 1B. Zero `board_status` or `board_order` schema columns are needed.
 
 ### I. Operational Semantics & Provisional V1 Defaults (`PO-1B-EDGE-01` to `PO-1B-EDGE-08`)
 
 All operational edge cases are resolved via pure technical invariants plus the Product Owner's provisional V1 defaults (`SRS.md` §15), keeping V1 lean and deferring advanced refinements to future iterations:
 
-| Area | Topic | Technical Invariant & Provisional V1 Rule | Status |
-|---|---|---|---|
-| **Recurrence (`FR-EXT-006`)** | **Concurrent completion** | `UPDATE tasks SET completed = true WHERE id = $1 AND user_id = $2 AND completed = false RETURNING *` inside transaction + `UNIQUE (recurrence_rule_id, occurrence_index)` guarantees at most 1 next occurrence. | Technical invariant |
-| **Recurrence** | **Timezone & DST boundaries** | Store rule `time_of_day` (`HH:mm`) and `timezone` (`APP_TIMEZONE`); compute next local wall-clock instant via `getZonedParts` iteration and clamp short months (e.g., Jan 31 → Feb 28/29). | Technical invariant |
-| **Recurrence** | **Missed occurrence anchor** | Advance next due date from `max(dueDate, now)` to avoid catching up stale overdue dates. | `PO-1B-EDGE-01` (Provisional V1 Default) |
-| **Recurrence** | **Moving recurring task to Trash** | Prompt `"This occurrence"` (default: soft-delete current occurrence only, pausing series until restored/skipped) vs. `"Stop series"`. | `PO-1B-EDGE-02` (Provisional V1 Default) |
-| **Recurrence** | **Current vs. future edits** | Simple `"This occurrence"` vs. `"Future series"` choice in `TaskFormDialog`; single edits touch `tasks`, series edits update `recurrence_rules`. | `PO-1B-EDGE-03` (Provisional V1 Default) |
-| **Recurrence** | **Subtask cloning** | Clone recurring task's subtasks into the next spawned occurrence inside the completion transaction, initially unchecked. | `PO-1B-EDGE-04` (PO V1 Default) |
-| **Subtasks (`FR-EXT-002`)** | **Deleting / restoring parent** | Soft-deleting parent hides `task_subtasks` (`WHERE tasks.deleted_at IS NULL`); restoring parent restores access; permanent delete cascades (`ON DELETE CASCADE`). | Technical invariant |
-| **Subtasks** | **Manual parent complete & subtask reopen** | Completing final pending subtask auto-completes parent (`D-046`). Manual parent completion is allowed independently of incomplete subtasks; reopening a completed subtask does **not** automatically reopen the parent. | `PO-1B-EDGE-05` (PO V1 Default) |
-| **Trash (`FR-EXT-005`)** | **30-day retention without cron** | `SRS.md` §14 excludes scheduled background workers in v1. Enforce 30-day retention via **lazy purge** (`DELETE FROM tasks WHERE user_id = $1 AND deleted_at < now - interval '30 days'`) executed on Trash read/write; `restore` checks `deleted_at >= now - interval '30 days'` atomically (`404` if expired) and preserves `task_subtasks`, `task_tags`, and `project_id` (`ON DELETE SET NULL`). | Technical invariant |
-| **Calendar & Today (`FR-EXT-007`, `003`)** | **Views, overdue & filtering** | Calendar supports Month and Week views plus a simple mobile Agenda view (no drag-and-drop); reuses `GET /api/tasks` project/tag/priority/status filters; Today shows overdue pending tasks in a separate Overdue section above Today. | `PO-1B-EDGE-06` (PO V1 Default) |
-| **Operational Caps** | **V1 bounded limits** | `100` tasks per bulk operation, `20` tags per task, `50` subtasks per task, `14`-day default Upcoming horizon. | `PO-1B-EDGE-07` (PO V1 Default) |
-| **Coverage Verification (`NFR-MAINT-002`)** | **Zero-dependency 80% check** | Inspected repo: `@vitest/coverage-v8` is not installed (`vitest@5.1.2` only has `@vitest/mocker` and `@vitest/spy`), while **Node `v24.19.0` includes built-in V8 coverage (`NODE_V8_COVERAGE`)**. Run Vitest with `NODE_V8_COVERAGE` + service branch/method inspection to verify `>= 80%` service line coverage **without adding `@vitest/coverage-v8`** unless later needed. | `PO-1B-EDGE-08` (PO V1 Default) |
+| Area                                        | Topic                                       | Technical Invariant & Provisional V1 Rule                                                                                                                                                                                                                                                                                                                                                           | Status                                   |
+| ------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **Recurrence (`FR-EXT-006`)**               | **Concurrent completion**                   | `UPDATE tasks SET completed = true WHERE id = $1 AND user_id = $2 AND completed = false RETURNING *` inside transaction + `UNIQUE (recurrence_rule_id, occurrence_index)` guarantees at most 1 next occurrence.                                                                                                                                                                                     | Technical invariant                      |
+| **Recurrence**                              | **Timezone & DST boundaries**               | Store rule `time_of_day` (`HH:mm`) and `timezone` (`APP_TIMEZONE`); compute next local wall-clock instant via `getZonedParts` iteration and clamp short months (e.g., Jan 31 → Feb 28/29).                                                                                                                                                                                                          | Technical invariant                      |
+| **Recurrence**                              | **Missed occurrence anchor**                | Advance next due date from `max(dueDate, now)` to avoid catching up stale overdue dates.                                                                                                                                                                                                                                                                                                            | `PO-1B-EDGE-01` (Provisional V1 Default) |
+| **Recurrence**                              | **Moving recurring task to Trash**          | Prompt `"This occurrence"` (default: soft-delete current occurrence only, pausing series until restored/skipped) vs. `"Stop series"`.                                                                                                                                                                                                                                                               | `PO-1B-EDGE-02` (Provisional V1 Default) |
+| **Recurrence**                              | **Current vs. future edits**                | Simple `"This occurrence"` vs. `"Future series"` choice in `TaskFormDialog`; single edits touch `tasks`, series edits update `recurrence_rules`.                                                                                                                                                                                                                                                    | `PO-1B-EDGE-03` (Provisional V1 Default) |
+| **Recurrence**                              | **Subtask cloning**                         | Clone recurring task's subtasks into the next spawned occurrence inside the completion transaction, initially unchecked.                                                                                                                                                                                                                                                                            | `PO-1B-EDGE-04` (PO V1 Default)          |
+| **Subtasks (`FR-EXT-002`)**                 | **Deleting / restoring parent**             | Soft-deleting parent hides `task_subtasks` (`WHERE tasks.deleted_at IS NULL`); restoring parent restores access; permanent delete cascades (`ON DELETE CASCADE`).                                                                                                                                                                                                                                   | Technical invariant                      |
+| **Subtasks**                                | **Manual parent complete & subtask reopen** | Completing final pending subtask auto-completes parent (`D-046`). Manual parent completion is allowed independently of incomplete subtasks; reopening a completed subtask does **not** automatically reopen the parent.                                                                                                                                                                             | `PO-1B-EDGE-05` (PO V1 Default)          |
+| **Trash (`FR-EXT-005`)**                    | **30-day retention without cron**           | `SRS.md` §14 excludes scheduled background workers in v1. Enforce 30-day retention via **lazy purge** (`DELETE FROM tasks WHERE user_id = $1 AND deleted_at < now - interval '30 days'`) executed on Trash read/write; `restore` checks `deleted_at >= now - interval '30 days'` atomically (`404` if expired) and preserves `task_subtasks`, `task_tags`, and `project_id` (`ON DELETE SET NULL`). | Technical invariant                      |
+| **Calendar & Today (`FR-EXT-007`, `003`)**  | **Views, overdue & filtering**              | Calendar supports Month and Week views plus a simple mobile Agenda view (no drag-and-drop); reuses `GET /api/tasks` project/tag/priority/status filters; Today shows overdue pending tasks in a separate Overdue section above Today.                                                                                                                                                               | `PO-1B-EDGE-06` (PO V1 Default)          |
+| **Operational Caps**                        | **V1 bounded limits**                       | `100` tasks per bulk operation, `20` tags per task, `50` subtasks per task, `14`-day default Upcoming horizon.                                                                                                                                                                                                                                                                                      | `PO-1B-EDGE-07` (PO V1 Default)          |
+| **Coverage Verification (`NFR-MAINT-002`)** | **Zero-dependency 80% check**               | Inspected repo: `@vitest/coverage-v8` is not installed (`vitest@5.1.2` only has `@vitest/mocker` and `@vitest/spy`), while **Node `v24.19.0` includes built-in V8 coverage (`NODE_V8_COVERAGE`)**. Run Vitest with `NODE_V8_COVERAGE` + service branch/method inspection to verify `>= 80%` service line coverage **without adding `@vitest/coverage-v8`** unless later needed.                     | `PO-1B-EDGE-08` (PO V1 Default)          |
 
 ---
 
@@ -342,6 +352,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-01`: Governance Alignment & Dark Mode Closure
+
 - **Objective:** Verify existing Dark Mode (`D-040`), audit Dark/Light contrast tokens for upcoming Phase 1B components, and finalize `Home` (`Today's Tasks` + `Undated Tasks`) design alignment (`D-047`, `TD-UI-001`).
 - **Included `FR-EXT`:** `FR-EXT-007` (Dark Mode portion).
 - **Prerequisites:** `D-040`, `D-047`.
@@ -357,6 +368,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-02`: Soft-Delete Foundation, Trash & Undo
+
 - **Objective:** Replace hard-delete with soft-delete (`deleted_at`), add Trash view (`30`-day retention per `D-049`), Restore API, Undo toast, and safe permanent single-task delete.
 - **Included `FR-EXT`:** `FR-EXT-005`.
 - **Prerequisites:** `D-049`.
@@ -373,6 +385,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-03`: Projects & Tags Organization
+
 - **Objective:** Add user-owned Projects (1:N) and reusable Tags (M:N) with filtering, management UI, and cross-user ownership guards (`D-045`; no separate Categories).
 - **Included `FR-EXT`:** `FR-EXT-001`.
 - **Prerequisites:** `WP-1B-02` (active task filtering), `D-045`, `PO-1B-EDGE-07` (`MAX_TAGS_PER_TASK`).
@@ -389,7 +402,9 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-04`: Subtasks & Checklists
-- **Objective:** Add flat 1-level checklists (`task_subtasks`) per task with ordering, progress summary, automatic parent completion when all subtasks complete (`D-046`), and Trash/restore preservation. *(Parallelizable with `WP-1B-03` after `WP-1B-02`.)*
+
+- **Status:** Implemented, verified, committed, and pushed (`ff0e6cf`, `2026-12-17`).
+- **Objective:** Add flat 1-level checklists (`task_subtasks`) per task with ordering, progress summary, automatic parent completion when all subtasks complete (`D-046`), and Trash/restore preservation. _(Parallelizable with `WP-1B-03` after `WP-1B-02`.)_
 - **Included `FR-EXT`:** `FR-EXT-002`.
 - **Prerequisites:** `WP-1B-02`, `D-046`, `PO-1B-EDGE-05` (manual parent-complete & reopen edge semantics).
 - **DB & Migration:** Create `task_subtasks` (`depth = 1`, no `parent_task_id`) + index -> generate & apply migration.
@@ -405,6 +420,8 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-05`: Today & Upcoming Time-Aware Views
+
+- **Status:** Implemented locally — awaiting Product Owner review (plans approved with `PO-1B-05-01`, `PO-1B-05-02` in [WP_1B_05_IMPLEMENTATION_PLAN.md](WP_1B_05_IMPLEMENTATION_PLAN.md)).
 - **Objective:** Implement `APP_TIMEZONE`-accurate Today (on Home + Overdue handling) with a separate `Undated Tasks` section (`D-047`), Upcoming grouped view, and fix date-filter timezone alignment.
 - **Included `FR-EXT`:** `FR-EXT-003`.
 - **Prerequisites:** `WP-1B-02`, `D-047`. (Integrates cleanly with `WP-1B-03` & `WP-1B-04` badges if already present.)
@@ -421,6 +438,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-06`: Bulk Select, Complete & Safe Bulk Move-to-Trash
+
 - **Objective:** Enable multi-select task operations (Bulk Complete and Bulk Move-to-Trash only per `D-048`; permanent bulk deletion remains deferred to Phase 6).
 - **Included `FR-EXT`:** `FR-EXT-004`.
 - **Prerequisites:** `WP-1B-02` (`FR-EXT-005` Trash), `D-048`, `PO-1B-EDGE-07` (`MAX_BULK_BATCH`).
@@ -437,6 +455,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-07`: Recurring Tasks Engine
+
 - **Objective:** Implement recurrence rules, timezone-safe next-occurrence calculation, transactional duplicate-free next-on-completion spawning (`D-050`), skip, and series edit/stop.
 - **Included `FR-EXT`:** `FR-EXT-006`.
 - **Prerequisites:** `WP-1B-02`, `WP-1B-03`, `WP-1B-04`, `WP-1B-05`, `D-050`, `PO-1B-EDGE-01`..`04`.
@@ -453,6 +472,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 ---
 
 ### `WP-1B-08`: Calendar View (`FR-EXT-007` — Kanban Excluded)
+
 - **Objective:** Deliver the approved Calendar task view (`D-051`; Kanban explicitly excluded) integrated with existing filters, projects/tags, and verified Light/Dark themes (`D-040`).
 - **Included `FR-EXT`:** `FR-EXT-007` (Calendar View).
 - **Prerequisites:** `WP-1B-01`, `WP-1B-02`, `WP-1B-03`, `WP-1B-05`, `D-051`, `PO-1B-EDGE-06`.
@@ -470,59 +490,60 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 
 ## 6. Measurable Acceptance Criteria (`AC-1B-001` to `AC-1B-024`)
 
-*(Note: SRS defines `NFR-PERF-001` `< 300ms` p95 up to 1,000 tasks and `NFR-MAINT-002` `>= 80%` service line coverage. Extension-specific V1 bounds are recorded in `PO-1B-EDGE-07`: `100` bulk batch max, `20` tags/task, `50` subtasks/task, `14`-day Upcoming default.)*
+_(Note: SRS defines `NFR-PERF-001` `< 300ms` p95 up to 1,000 tasks and `NFR-MAINT-002` `>= 80%` service line coverage. Extension-specific V1 bounds are recorded in `PO-1B-EDGE-07`: `100` bulk batch max, `20` tags/task, `50` subtasks/task, `14`-day Upcoming default.)_
 
-| AC ID | Criterion (Measurable / Testable) | `FR-EXT` | WP | Layer(s) | Verification Test |
-|---|---|---|---|---|---|
-| `AC-1B-001` | Creating a Project or Tag with a valid name returns `201`; duplicate case-insensitive name for the same user returns `409 CONFLICT`; another user may create the same name. | `FR-EXT-001` | `WP-1B-03` | Validation, Repo, Service, API | `project.service.test.ts`, `projects-api.test.ts` |
-| `AC-1B-002` | Creating/updating a task with a `projectId` or `tagIds` owned by another user fails atomically with `404 NOT_FOUND` and writes 0 rows (`tasks` & `task_tags`). | `FR-EXT-001` | `WP-1B-03` | Service, Repo, API | Integration 2-user isolation test (`planora_test`) |
-| `AC-1B-003` | Deleting a Project sets `tasks.project_id = NULL` on its tasks without deleting them; deleting a Tag removes `task_tags` rows without deleting tasks. | `FR-EXT-001` | `WP-1B-03` | Repo, Service, API | Integration cascade/unassign test |
-| `AC-1B-004` | Filtering `GET /api/tasks` by `projectId` or `tagId` returns only matching, active (`deleted_at IS NULL`), user-owned tasks within `< 300ms` p95 on 1,000 tasks (`NFR-PERF-001`). | `FR-EXT-001` | `WP-1B-03` | Repo, API | Integration query + seeded 1,000-task latency test |
-| `AC-1B-005` | Adding, toggling, renaming, and deleting a flat subtask (`depth = 1`, max `50`/task) succeeds for the task owner; completing the final pending subtask auto-completes the parent inside the same transaction (`D-046`); manual parent completion works independently and reopening a subtask does NOT reopen the parent (`PO-1B-EDGE-05`). | `FR-EXT-002` | `WP-1B-04` | Validation, Service, Repo, API | `subtask.service.test.ts`, `subtasks-api.test.ts` |
-| `AC-1B-006` | _(Deferred for Lean V1 per [WP_1B_04_IMPLEMENTATION_PLAN.md](WP_1B_04_IMPLEMENTATION_PLAN.md) §2.3)_ Deterministic `position ASC, created_at ASC, id ASC` ordering applies on subtask creation/listing; manual reorder endpoint/UI deferred. | `FR-EXT-002` | `WP-1B-04` | Service, Repo | Integration ordering test (`planora_test`) |
-| `AC-1B-007` | Subtasks on a soft-deleted task reject mutations (`404`), remain preserved while in Trash, and reappear intact upon task restore; permanent delete cascades them. | `FR-EXT-002`, `FR-EXT-005` | `WP-1B-04` | Repo, Service | Integration Trash + Subtask lifecycle test |
-| `AC-1B-008` | Home view renders Today's due tasks (`[startOfToday, startOfTomorrow)` in `APP_TIMEZONE`, plus separate Overdue section per `PO-1B-EDGE-06`) and keeps undated active tasks (`dueDate = null`) in a separate `Undated Tasks` section (`D-047`). | `FR-EXT-003` | `WP-1B-05` | `lib/dates`, Service, Repo, UI | `dates-period.test.ts`, integration Today/Home query test |
-| `AC-1B-009` | Date boundary helpers accurately resolve `23:59:59` vs `00:00:00` in `APP_TIMEZONE` and across 23h/25h DST transitions without ±1h drift. | `FR-EXT-003` | `WP-1B-05` | `lib/dates` | Unit DST boundary test (`Asia/Kolkata`, `America/New_York`) |
-| `AC-1B-010` | `Upcoming` view groups active future tasks (`due_date >= startOfTomorrow`, default `14`-day horizon per `PO-1B-EDGE-07`) by local date in `APP_TIMEZONE` with zero overlap against Today. | `FR-EXT-003` | `WP-1B-05` | Service, Repo, UI | Unit + Integration Upcoming grouping test |
-| `AC-1B-011` | `POST /api/tasks/bulk-complete` marks all owned active tasks completed atomically (`200`), remains idempotent on repeat calls, and rejects empty or `> 100` task payloads (`PO-1B-EDGE-07`) with `400`. | `FR-EXT-004` | `WP-1B-06` | Validation, Service, Repo, API | Unit schema/service + Integration bulk-complete test |
-| `AC-1B-012` | Bulk Complete or Bulk Move-to-Trash containing even 1 foreign or non-existent task ID rolls back the entire transaction (`404 NOT_FOUND`) with 0 tasks modified. | `FR-EXT-004` | `WP-1B-06` | Service, Repo, API | Integration mixed-ownership rollback test |
-| `AC-1B-013` | Permanent multi-task hard-delete (`bulk-delete` / Empty Trash) is absent from Phase 1B and deferred to Phase 6 `pending_actions` confirmation (`D-048`, `FR-SAFE-001`). | `FR-EXT-004` | `WP-1B-06` | API, Service, Safety | Route audit + negative security test |
-| `AC-1B-014` | `DELETE /api/tasks/:id` soft-deletes (`deleted_at` set), returns `204`, hides the task from `/api/tasks*` (`GET :id` -> `404`), and surfaces it in `GET /api/trash` with 30-day retention (`D-049`). | `FR-EXT-005` | `WP-1B-02` | Repo, Service, API | `tasks-api.test.ts` regression + Trash integration test |
-| `AC-1B-015` | `POST /api/tasks/:id/restore` restores a trashed task (within 30 days) with its tags and subtasks; tasks past 30 days fail with `404`; concurrent restore + permanent delete resolves deterministically without 500 errors. | `FR-EXT-005` | `WP-1B-02` | Repo, Service, API | Integration restore + boundary + `Promise.all` concurrency test |
-| `AC-1B-016` | `DELETE /api/trash/:id` permanently deletes only a trashed, user-owned task (`204`); attempting to permanently delete an active or foreign task returns `404` or `409`. | `FR-EXT-005` | `WP-1B-02` | Service, API | Integration Trash delete & isolation test |
-| `AC-1B-017` | Creating a recurring task validates pattern/interval/end bounds and generates occurrence #1; completing it spawns occurrence #2 (using `max(dueDate, now)` if missed, `PO-1B-EDGE-01`, and cloning subtasks unchecked, `PO-1B-EDGE-04`) inside the same DB transaction (`D-050`, `NFR-REL-002`). | `FR-EXT-006` | `WP-1B-07` | Validation, `lib/recurrence`, Service, Repo | `recurrence.test.ts` + integration recurrence lifecycle |
-| `AC-1B-018` | Calling `POST /api/tasks/:id/complete` twice sequentially or concurrently (`Promise.all`) on a recurring task produces **at most one** next occurrence (`UNIQUE (recurrence_rule_id, occurrence_index)`). | `FR-EXT-006` | `WP-1B-07` | DB, Service, Repo, API | Integration concurrent double-complete test |
-| `AC-1B-019` | Monthly day-of-month clamping (e.g., 31st across Feb/Apr) and DST local `HH:mm` preservation calculate exact expected UTC timestamps; `endsAt` / `maxOccurrences` stop spawning cleanly. | `FR-EXT-006` | `WP-1B-07` | `lib/recurrence` | Unit recurrence calendar & DST test suite |
-| `AC-1B-020` | Skipping an occurrence (`POST /api/tasks/:id/skip`) advances to the next occurrence without marking the skipped row completed; stopping a series prevents future spawns. | `FR-EXT-006` | `WP-1B-07` | Service, Repo, API | Integration skip & stop-series test |
-| `AC-1B-021` | Approved Calendar view (`D-051`, Month/Week + mobile Agenda, no Kanban, no drag-and-drop) accurately displays active tasks in `APP_TIMEZONE`, supports project/tag filters, persists date reschedules via `TaskFormDialog` -> `/api/tasks*`, and enforces `user_id` isolation. | `FR-EXT-007` | `WP-1B-08` | API, Service, UI | Integration API + live Chrome interaction audit |
-| `AC-1B-022` | Existing Dark, Light, and System themes (`D-028`, `D-029`, `D-040`) are reused and render readable WCAG AA contrast with zero `backdrop-blur` and zero green accents across all Phase 1B views and all 4 sky periods. | `FR-EXT-007` | `WP-1B-01`, `WP-1B-08` | CSS tokens, UI components | Chrome DevTools theme × 4-period visual & contrast audit |
-| `AC-1B-023` | All new Phase 1B views, dialogs, multi-select bars, and Trash/Calendar controls have `>= 44×44px` touch targets, keyboard navigation, visible `:focus-visible`, and 0 horizontal overflow at `360px`–`1440px` (`FR-UI-007`, `NFR-A11Y-001`). | All `FR-EXT` | `WP-1B-02`..`08` | UI Components | Chrome responsive (`360/768/1024/1440px`) & keyboard audit |
-| `AC-1B-024` | All Phase 1 regression tests pass, service line coverage meets `>= 80%` (`NFR-MAINT-002`), and `lint`, `typecheck`, `test`, `test:integration`, `build` pass with zero network/model calls (`NFR-TEST-001`, `NFR-MAINT-001`). | All `FR-EXT` | All WPs | Repo-wide | CI/local verification suite |
+| AC ID       | Criterion (Measurable / Testable)                                                                                                                                                                                                                                                                                                          | `FR-EXT`                   | WP                     | Layer(s)                                    | Verification Test                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- | ---------------------- | ------------------------------------------- | --------------------------------------------------------------- |
+| `AC-1B-001` | Creating a Project or Tag with a valid name returns `201`; duplicate case-insensitive name for the same user returns `409 CONFLICT`; another user may create the same name.                                                                                                                                                                | `FR-EXT-001`               | `WP-1B-03`             | Validation, Repo, Service, API              | `project.service.test.ts`, `projects-api.test.ts`               |
+| `AC-1B-002` | Creating/updating a task with a `projectId` or `tagIds` owned by another user fails atomically with `404 NOT_FOUND` and writes 0 rows (`tasks` & `task_tags`).                                                                                                                                                                             | `FR-EXT-001`               | `WP-1B-03`             | Service, Repo, API                          | Integration 2-user isolation test (`planora_test`)              |
+| `AC-1B-003` | Deleting a Project sets `tasks.project_id = NULL` on its tasks without deleting them; deleting a Tag removes `task_tags` rows without deleting tasks.                                                                                                                                                                                      | `FR-EXT-001`               | `WP-1B-03`             | Repo, Service, API                          | Integration cascade/unassign test                               |
+| `AC-1B-004` | Filtering `GET /api/tasks` by `projectId` or `tagId` returns only matching, active (`deleted_at IS NULL`), user-owned tasks within `< 300ms` p95 on 1,000 tasks (`NFR-PERF-001`).                                                                                                                                                          | `FR-EXT-001`               | `WP-1B-03`             | Repo, API                                   | Integration query + seeded 1,000-task latency test              |
+| `AC-1B-005` | Adding, toggling, renaming, and deleting a flat subtask (`depth = 1`, max `50`/task) succeeds for the task owner; completing the final pending subtask auto-completes the parent inside the same transaction (`D-046`); manual parent completion works independently and reopening a subtask does NOT reopen the parent (`PO-1B-EDGE-05`). | `FR-EXT-002`               | `WP-1B-04`             | Validation, Service, Repo, API              | `subtask.service.test.ts`, `subtasks-api.test.ts`               |
+| `AC-1B-006` | _(Deferred for Lean V1 per [WP_1B_04_IMPLEMENTATION_PLAN.md](WP_1B_04_IMPLEMENTATION_PLAN.md) §2.3)_ Deterministic `position ASC, created_at ASC, id ASC` ordering applies on subtask creation/listing; manual reorder endpoint/UI deferred.                                                                                               | `FR-EXT-002`               | `WP-1B-04`             | Service, Repo                               | Integration ordering test (`planora_test`)                      |
+| `AC-1B-007` | Subtasks on a soft-deleted task reject mutations (`404`), remain preserved while in Trash, and reappear intact upon task restore; permanent delete cascades them.                                                                                                                                                                          | `FR-EXT-002`, `FR-EXT-005` | `WP-1B-04`             | Repo, Service                               | Integration Trash + Subtask lifecycle test                      |
+| `AC-1B-008` | Home view renders `Overdue` (`< startOfToday`), `Today's Tasks` (`[startOfToday, startOfTomorrow)` in `APP_TIMEZONE`, pending before completed at bottom per `PO-1B-05-01`), and a separate `Undated Tasks` section (`dueDate = null`, `D-047`).                                                                                           | `FR-EXT-003`               | `WP-1B-05`             | `lib/dates`, Service, Repo, UI              | `dates-period.test.ts`, integration Today/Home query test       |
+| `AC-1B-009` | Date boundary helpers accurately resolve `23:59:59` vs `00:00:00` in `APP_TIMEZONE` and across 23h/25h DST transitions without ±1h drift.                                                                                                                                                                                                  | `FR-EXT-003`               | `WP-1B-05`             | `lib/dates`                                 | Unit DST boundary test (`Asia/Kolkata`, `America/New_York`)     |
+| `AC-1B-010` | `Upcoming` view groups future tasks across a fixed `14`-day inclusive horizon (`Day +1`–`Day +14`, `PO-1B-EDGE-07`) by local date in `APP_TIMEZONE`; completed tasks are hidden by default with a `"Show completed"` toggle bounded to the same 14-day window (`PO-1B-05-02`).                                                             | `FR-EXT-003`               | `WP-1B-05`             | Service, Repo, UI                           | Unit + Integration Upcoming grouping & boundary test            |
+| `AC-1B-011` | `POST /api/tasks/bulk-complete` marks all owned active tasks completed atomically (`200`), remains idempotent on repeat calls, and rejects empty or `> 100` task payloads (`PO-1B-EDGE-07`) with `400`.                                                                                                                                    | `FR-EXT-004`               | `WP-1B-06`             | Validation, Service, Repo, API              | Unit schema/service + Integration bulk-complete test            |
+| `AC-1B-012` | Bulk Complete or Bulk Move-to-Trash containing even 1 foreign or non-existent task ID rolls back the entire transaction (`404 NOT_FOUND`) with 0 tasks modified.                                                                                                                                                                           | `FR-EXT-004`               | `WP-1B-06`             | Service, Repo, API                          | Integration mixed-ownership rollback test                       |
+| `AC-1B-013` | Permanent multi-task hard-delete (`bulk-delete` / Empty Trash) is absent from Phase 1B and deferred to Phase 6 `pending_actions` confirmation (`D-048`, `FR-SAFE-001`).                                                                                                                                                                    | `FR-EXT-004`               | `WP-1B-06`             | API, Service, Safety                        | Route audit + negative security test                            |
+| `AC-1B-014` | `DELETE /api/tasks/:id` soft-deletes (`deleted_at` set), returns `204`, hides the task from `/api/tasks*` (`GET :id` -> `404`), and surfaces it in `GET /api/trash` with 30-day retention (`D-049`).                                                                                                                                       | `FR-EXT-005`               | `WP-1B-02`             | Repo, Service, API                          | `tasks-api.test.ts` regression + Trash integration test         |
+| `AC-1B-015` | `POST /api/tasks/:id/restore` restores a trashed task (within 30 days) with its tags and subtasks; tasks past 30 days fail with `404`; concurrent restore + permanent delete resolves deterministically without 500 errors.                                                                                                                | `FR-EXT-005`               | `WP-1B-02`             | Repo, Service, API                          | Integration restore + boundary + `Promise.all` concurrency test |
+| `AC-1B-016` | `DELETE /api/trash/:id` permanently deletes only a trashed, user-owned task (`204`); attempting to permanently delete an active or foreign task returns `404` or `409`.                                                                                                                                                                    | `FR-EXT-005`               | `WP-1B-02`             | Service, API                                | Integration Trash delete & isolation test                       |
+| `AC-1B-017` | Creating a recurring task validates pattern/interval/end bounds and generates occurrence #1; completing it spawns occurrence #2 (using `max(dueDate, now)` if missed, `PO-1B-EDGE-01`, and cloning subtasks unchecked, `PO-1B-EDGE-04`) inside the same DB transaction (`D-050`, `NFR-REL-002`).                                           | `FR-EXT-006`               | `WP-1B-07`             | Validation, `lib/recurrence`, Service, Repo | `recurrence.test.ts` + integration recurrence lifecycle         |
+| `AC-1B-018` | Calling `POST /api/tasks/:id/complete` twice sequentially or concurrently (`Promise.all`) on a recurring task produces **at most one** next occurrence (`UNIQUE (recurrence_rule_id, occurrence_index)`).                                                                                                                                  | `FR-EXT-006`               | `WP-1B-07`             | DB, Service, Repo, API                      | Integration concurrent double-complete test                     |
+| `AC-1B-019` | Monthly day-of-month clamping (e.g., 31st across Feb/Apr) and DST local `HH:mm` preservation calculate exact expected UTC timestamps; `endsAt` / `maxOccurrences` stop spawning cleanly.                                                                                                                                                   | `FR-EXT-006`               | `WP-1B-07`             | `lib/recurrence`                            | Unit recurrence calendar & DST test suite                       |
+| `AC-1B-020` | Skipping an occurrence (`POST /api/tasks/:id/skip`) advances to the next occurrence without marking the skipped row completed; stopping a series prevents future spawns.                                                                                                                                                                   | `FR-EXT-006`               | `WP-1B-07`             | Service, Repo, API                          | Integration skip & stop-series test                             |
+| `AC-1B-021` | Approved Calendar view (`D-051`, Month/Week + mobile Agenda, no Kanban, no drag-and-drop) accurately displays active tasks in `APP_TIMEZONE`, supports project/tag filters, persists date reschedules via `TaskFormDialog` -> `/api/tasks*`, and enforces `user_id` isolation.                                                             | `FR-EXT-007`               | `WP-1B-08`             | API, Service, UI                            | Integration API + live Chrome interaction audit                 |
+| `AC-1B-022` | Existing Dark, Light, and System themes (`D-028`, `D-029`, `D-040`) are reused and render readable WCAG AA contrast with zero `backdrop-blur` and zero green accents across all Phase 1B views and all 4 sky periods.                                                                                                                      | `FR-EXT-007`               | `WP-1B-01`, `WP-1B-08` | CSS tokens, UI components                   | Chrome DevTools theme × 4-period visual & contrast audit        |
+| `AC-1B-023` | All new Phase 1B views, dialogs, multi-select bars, and Trash/Calendar controls have `>= 44×44px` touch targets, keyboard navigation, visible `:focus-visible`, and 0 horizontal overflow at `360px`–`1440px` (`FR-UI-007`, `NFR-A11Y-001`).                                                                                               | All `FR-EXT`               | `WP-1B-02`..`08`       | UI Components                               | Chrome responsive (`360/768/1024/1440px`) & keyboard audit      |
+| `AC-1B-024` | All Phase 1 regression tests pass, service line coverage meets `>= 80%` (`NFR-MAINT-002`), and `lint`, `typecheck`, `test`, `test:integration`, `build` pass with zero network/model calls (`NFR-TEST-001`, `NFR-MAINT-001`).                                                                                                              | All `FR-EXT`               | All WPs                | Repo-wide                                   | CI/local verification suite                                     |
 
 ---
 
 ## 7. Non-Functional Requirements & Security Traceability
 
-| Requirement | Phase 1B Enforcement Strategy |
-|---|---|
-| `NFR-PERF-001` (`< 300ms` p95 up to 1,000 tasks) | Composite indexes `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, project_id)`; batched tag & subtask SQL aggregation (no N+1 queries); bounded Calendar/Bulk payloads; add 1,000-task benchmark test (`TD-TEST-003`). |
-| `NFR-REL-002` (Atomic multi-write operations) | Wrap task+tags writes, subtask reordering, bulk operations, and recurring completion+next-occurrence spawn in `db.transaction(async (tx) => ...)`. |
-| `NFR-SEC-001` & `SECURITY.md` | Every query/mutation filters by server-derived `getCurrentUserId()` (`T2`, `T3`); `404` on missing or foreign IDs (never leak existence); Zod validation on all inputs (`T10`); Drizzle parameterized queries only (`T8`); plain-text rendering / no `dangerouslySetInnerHTML` on user content (`T9`); generic `INTERNAL` error responses (`T7`); zero secrets in logs (`T6`). |
-| `NFR-MAINT-001` | Pass `prettier --check`, `eslint .` (including `no-restricted-imports`), `tsc --noEmit`, `vitest` unit & integration, and `next build` at each WP closure. |
-| `NFR-MAINT-002` (`>= 80%` service coverage) | Unit tests for every method of `taskService`, `projectService`, `tagService`, `subtaskService`, `recurrenceService`; verify `>= 80%` service line coverage via Node `v24.19.0` `NODE_V8_COVERAGE` + Vitest without adding `@vitest/coverage-v8` (`PO-1B-EDGE-08`). |
-| `NFR-TEST-001` | Zero network or LLM calls in `unit` / `integration` tests; deterministic clock injection (`now` parameter) for Today/Upcoming/Recurrence/Trash expiry tests. |
-| `NFR-PORT-001` | Pure Node/Intl timezone math (`APP_TIMEZONE`) + PostgreSQL `timestamptz`; works identically on Windows, macOS, Linux without Docker. |
-| `NFR-I18N-001` | UI strings in English; all DB timestamps UTC `timestamptz`; all user-facing dates/ranges formatted and bucketed in `APP_TIMEZONE`. |
-| `NFR-A11Y-001` | Keyboard-operable checklist, multi-select, Undo toast, Calendar/Kanban move controls; `aria-live` status updates; `>= 44px` mobile targets; `prefers-reduced-motion` compliance. |
+| Requirement                                      | Phase 1B Enforcement Strategy                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NFR-PERF-001` (`< 300ms` p95 up to 1,000 tasks) | Composite indexes `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, project_id)`; batched tag & subtask SQL aggregation (no N+1 queries); bounded Calendar/Bulk payloads; add 1,000-task benchmark test (`TD-TEST-003`).                                                                                                                       |
+| `NFR-REL-002` (Atomic multi-write operations)    | Wrap task+tags writes, subtask reordering, bulk operations, and recurring completion+next-occurrence spawn in `db.transaction(async (tx) => ...)`.                                                                                                                                                                                                                             |
+| `NFR-SEC-001` & `SECURITY.md`                    | Every query/mutation filters by server-derived `getCurrentUserId()` (`T2`, `T3`); `404` on missing or foreign IDs (never leak existence); Zod validation on all inputs (`T10`); Drizzle parameterized queries only (`T8`); plain-text rendering / no `dangerouslySetInnerHTML` on user content (`T9`); generic `INTERNAL` error responses (`T7`); zero secrets in logs (`T6`). |
+| `NFR-MAINT-001`                                  | Pass `prettier --check`, `eslint .` (including `no-restricted-imports`), `tsc --noEmit`, `vitest` unit & integration, and `next build` at each WP closure.                                                                                                                                                                                                                     |
+| `NFR-MAINT-002` (`>= 80%` service coverage)      | Unit tests for every method of `taskService`, `projectService`, `tagService`, `subtaskService`, `recurrenceService`; verify `>= 80%` service line coverage via Node `v24.19.0` `NODE_V8_COVERAGE` + Vitest without adding `@vitest/coverage-v8` (`PO-1B-EDGE-08`).                                                                                                             |
+| `NFR-TEST-001`                                   | Zero network or LLM calls in `unit` / `integration` tests; deterministic clock injection (`now` parameter) for Today/Upcoming/Recurrence/Trash expiry tests.                                                                                                                                                                                                                   |
+| `NFR-PORT-001`                                   | Pure Node/Intl timezone math (`APP_TIMEZONE`) + PostgreSQL `timestamptz`; works identically on Windows, macOS, Linux without Docker.                                                                                                                                                                                                                                           |
+| `NFR-I18N-001`                                   | UI strings in English; all DB timestamps UTC `timestamptz`; all user-facing dates/ranges formatted and bucketed in `APP_TIMEZONE`.                                                                                                                                                                                                                                             |
+| `NFR-A11Y-001`                                   | Keyboard-operable checklist, multi-select, Undo toast, Calendar/Kanban move controls; `aria-live` status updates; `>= 44px` mobile targets; `prefers-reduced-motion` compliance.                                                                                                                                                                                               |
 
 ---
 
 ## 8. Explicit Phase 1B Exclusions
 
 In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, the following are **excluded** from Phase 1B:
+
 - **Phase 2:** Vercel AI SDK, Google Gemini provider/model factory, streaming `/api/chat`, multi-model fallback, ₹25 AI budget / `usage_records`.
-- **Phase 3:** `src/agent/*`, agent loop, `scripts/agent-cli.ts`, and any agent tools (`createTask`, `updateTask`, etc.). **No new agent tools for projects, tags, subtasks, trash, bulk ops, or recurrence may be added in Phase 1B.** *(Note: Adding Phase 1B data fields creates a documented future-phase update requirement in `SRS.md` §4.9 for Phase 3 tool schemas/descriptions when Phase 3 begins.)*
-- **Phase 4:** Split `TasksPanel + ChatPanel`, `useChat`, `ToolCallCard`. *(Note: `@testing-library/react`, `@testing-library/jest-dom`, and `jsdom` remain deferred to Phase 4 unless PO explicitly approves adding them earlier.)*
+- **Phase 3:** `src/agent/*`, agent loop, `scripts/agent-cli.ts`, and any agent tools (`createTask`, `updateTask`, etc.). **No new agent tools for projects, tags, subtasks, trash, bulk ops, or recurrence may be added in Phase 1B.** _(Note: Adding Phase 1B data fields creates a documented future-phase update requirement in `SRS.md` §4.9 for Phase 3 tool schemas/descriptions when Phase 3 begins.)_
+- **Phase 4:** Split `TasksPanel + ChatPanel`, `useChat`, `ToolCallCard`. _(Note: `@testing-library/react`, `@testing-library/jest-dom`, and `jsdom` remain deferred to Phase 4 unless PO explicitly approves adding them earlier.)_
 - **Phase 5:** `conversations` & `messages` tables, `ConversationService`, sidebar conversation history.
 - **Phase 6:** `pending_actions` (permanent bulk deletion / Empty Trash deferred per `D-048`), `tool_call_logs`, `TracePanel`, `EVALS.md`.
 - **Phase 7:** Browser Speech Recognition / Synthesis (`VoiceButton`).
@@ -534,17 +555,17 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
 
 ### 9.1 Risk Register
 
-| Risk ID | Description | Likelihood | Impact | Mitigation | Dependencies | Owner / Decision-Maker |
-|---|---|---|---|---|---|---|
-| `RISK-1B-01` | **Destructive Bulk Delete Bypasses `FR-SAFE-001`:** Implementing permanent bulk delete before Phase 6 `pending_actions` violates safety rules. | Low | High | Mitigated via `D-048`: Phase 1B implements Bulk Complete + Bulk Move-to-Trash only; permanent bulk deletion stays deferred to Phase 6. | `WP-1B-02`, `WP-1B-06`, Phase 6 | Product Owner (`D-048`) |
-| `RISK-1B-02` | **Soft-Delete Query Leakage:** A query forgets `isNull(tasks.deletedAt)`, exposing trashed tasks in Home/Today/Stats/Calendar. | High | Medium | Centralize active-task predicate in `task.repository.ts` helper (`activeTaskFilter(userId)`) + test every endpoint against trashed tasks. | `WP-1B-02` | Developer / QA |
-| `RISK-1B-03` | **Recurrence Duplicate Spawning:** Concurrent/retried `complete` calls spawn duplicate next occurrences. | Medium | High | Atomic `UPDATE ... WHERE completed = false RETURNING *` inside transaction + `UNIQUE (recurrence_rule_id, occurrence_index)` DB constraint + `Promise.all` test. | `WP-1B-07` | Developer / Architect |
-| `RISK-1B-04` | **Timezone & DST Day-Boundary Drift:** Using `86_400_000ms` or `.000Z` strings shifts Today/Upcoming/Recurrence by 1 day or 1 hour. | High | Medium | Use `APP_TIMEZONE` calendar-part resolution in `src/lib/dates.ts` + fix existing `PlanoraWorkspace.tsx` `.000Z` filter strings + unit DST tests. | `WP-1B-05`, `WP-1B-07` | Developer / QA |
-| `RISK-1B-05` | **Cross-User IDOR on Linked Entities:** User A attaches User B's `projectId`, `tagIds`, or `subtaskId`. | Medium | High | Verify `user_id` ownership of every linked entity inside DB transaction; fail atomically with `404`; verify via 2-user integration tests. | `WP-1B-03`, `WP-1B-04`, `WP-1B-06` | Security Reviewer / Developer |
-| `RISK-1B-06` | **N+1 Query Latency Degradation:** Fetching tags/subtasks per task breaks `NFR-PERF-001` (`< 300ms` p95 at 1,000 tasks). | Medium | Medium | Batch-load tags (`inArray`) and aggregate subtask counts via SQL `GROUP BY`; benchmark on 1,000 seeded rows. | `WP-1B-03`, `WP-1B-04` | Developer |
-| `RISK-1B-07` | **Mobile `360px` Nav & Layout Overflow:** Adding `Upcoming`, `Trash`, `Calendar` overflows the 4-col mobile nav. | High | Medium | Redesign mobile nav (e.g., scrollable pill strip or `"More"` sheet) while preserving `>= 44×44px` touch targets and testing at `360px`. | `WP-1B-02`, `05`, `08` | Developer / UI Reviewer |
-| `RISK-1B-08` | **Scope Creep into Agent Tools / Phase 2+:** Building Phase 1B features delays AI agent phases or adds unapproved packages/tools. | Medium | Medium | Strictly gate WPs; zero AI/agent imports (`eslint.config.mjs`); PO selects only desired WPs or full Phase 1B explicitly. | All WPs | Product Owner |
-| `RISK-1B-09` | **Regression in Phase 1 CRUD Contract:** Soft delete breaks existing `DELETE -> 404` expectations or Home view behavior. | Low | High | Keep `DELETE /api/tasks/:id` returning `204` and `GET :id` returning `404` for trashed rows; run full Phase 1 test suite after every WP. | `WP-1B-02`, `WP-1B-05` | QA Architect |
+| Risk ID      | Description                                                                                                                                    | Likelihood | Impact | Mitigation                                                                                                                                                       | Dependencies                       | Owner / Decision-Maker        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------- |
+| `RISK-1B-01` | **Destructive Bulk Delete Bypasses `FR-SAFE-001`:** Implementing permanent bulk delete before Phase 6 `pending_actions` violates safety rules. | Low        | High   | Mitigated via `D-048`: Phase 1B implements Bulk Complete + Bulk Move-to-Trash only; permanent bulk deletion stays deferred to Phase 6.                           | `WP-1B-02`, `WP-1B-06`, Phase 6    | Product Owner (`D-048`)       |
+| `RISK-1B-02` | **Soft-Delete Query Leakage:** A query forgets `isNull(tasks.deletedAt)`, exposing trashed tasks in Home/Today/Stats/Calendar.                 | High       | Medium | Centralize active-task predicate in `task.repository.ts` helper (`activeTaskFilter(userId)`) + test every endpoint against trashed tasks.                        | `WP-1B-02`                         | Developer / QA                |
+| `RISK-1B-03` | **Recurrence Duplicate Spawning:** Concurrent/retried `complete` calls spawn duplicate next occurrences.                                       | Medium     | High   | Atomic `UPDATE ... WHERE completed = false RETURNING *` inside transaction + `UNIQUE (recurrence_rule_id, occurrence_index)` DB constraint + `Promise.all` test. | `WP-1B-07`                         | Developer / Architect         |
+| `RISK-1B-04` | **Timezone & DST Day-Boundary Drift:** Using `86_400_000ms` or `.000Z` strings shifts Today/Upcoming/Recurrence by 1 day or 1 hour.            | High       | Medium | Use `APP_TIMEZONE` calendar-part resolution in `src/lib/dates.ts` + fix existing `PlanoraWorkspace.tsx` `.000Z` filter strings + unit DST tests.                 | `WP-1B-05`, `WP-1B-07`             | Developer / QA                |
+| `RISK-1B-05` | **Cross-User IDOR on Linked Entities:** User A attaches User B's `projectId`, `tagIds`, or `subtaskId`.                                        | Medium     | High   | Verify `user_id` ownership of every linked entity inside DB transaction; fail atomically with `404`; verify via 2-user integration tests.                        | `WP-1B-03`, `WP-1B-04`, `WP-1B-06` | Security Reviewer / Developer |
+| `RISK-1B-06` | **N+1 Query Latency Degradation:** Fetching tags/subtasks per task breaks `NFR-PERF-001` (`< 300ms` p95 at 1,000 tasks).                       | Medium     | Medium | Batch-load tags (`inArray`) and aggregate subtask counts via SQL `GROUP BY`; benchmark on 1,000 seeded rows.                                                     | `WP-1B-03`, `WP-1B-04`             | Developer                     |
+| `RISK-1B-07` | **Mobile `360px` Nav & Layout Overflow:** Adding `Upcoming`, `Trash`, `Calendar` overflows the 4-col mobile nav.                               | High       | Medium | Redesign mobile nav (e.g., scrollable pill strip or `"More"` sheet) while preserving `>= 44×44px` touch targets and testing at `360px`.                          | `WP-1B-02`, `05`, `08`             | Developer / UI Reviewer       |
+| `RISK-1B-08` | **Scope Creep into Agent Tools / Phase 2+:** Building Phase 1B features delays AI agent phases or adds unapproved packages/tools.              | Medium     | Medium | Strictly gate WPs; zero AI/agent imports (`eslint.config.mjs`); PO selects only desired WPs or full Phase 1B explicitly.                                         | All WPs                            | Product Owner                 |
+| `RISK-1B-09` | **Regression in Phase 1 CRUD Contract:** Soft delete breaks existing `DELETE -> 404` expectations or Home view behavior.                       | Low        | High   | Keep `DELETE /api/tasks/:id` returning `204` and `GET :id` returning `404` for trashed rows; run full Phase 1 test suite after every WP.                         | `WP-1B-02`, `WP-1B-05`             | QA Architect                  |
 
 ### 9.2 Database Migration & Rollback Strategy
 
@@ -557,19 +578,19 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
    - Apply first to `planora_test` (`$env:DRIZZLE_TARGET='test'; npm.cmd run db:migrate`), run full integration tests, then apply to `planora_dev`.
 2. **Per-Migration Rollback Plan:**
    - **`WP-1B-02` (`tasks.deleted_at` + indexes):**
-     - *Code-level rollback (Safe, zero data loss):* Revert application commit; existing `SELECT` queries ignore `deleted_at` (though trashed rows would become visible unless filtered—better to patch `WHERE deleted_at IS NULL` or export trashed rows first!).
-     - *Schema rollback (Destructive if trashed tasks exist):* Export rows where `deleted_at IS NOT NULL`, decide whether to restore or archive, then drop new indexes and `ALTER TABLE tasks DROP COLUMN deleted_at`.
+     - _Code-level rollback (Safe, zero data loss):_ Revert application commit; existing `SELECT` queries ignore `deleted_at` (though trashed rows would become visible unless filtered—better to patch `WHERE deleted_at IS NULL` or export trashed rows first!).
+     - _Schema rollback (Destructive if trashed tasks exist):_ Export rows where `deleted_at IS NOT NULL`, decide whether to restore or archive, then drop new indexes and `ALTER TABLE tasks DROP COLUMN deleted_at`.
    - **`WP-1B-03` (`projects`, `tags`, `task_tags`, `tasks.project_id`):**
-     - *Code-level rollback:* Revert app code; nullable `tasks.project_id` and extra tables remain harmlessly unused in DB.
-     - *Schema rollback:* Dump `projects`, `tags`, `task_tags`, drop `tasks.project_id` FK/column, then drop `task_tags`, `tags`, `projects`.
+     - _Code-level rollback:_ Revert app code; nullable `tasks.project_id` and extra tables remain harmlessly unused in DB.
+     - _Schema rollback:_ Dump `projects`, `tags`, `task_tags`, drop `tasks.project_id` FK/column, then drop `task_tags`, `tags`, `projects`.
    - **`WP-1B-04` (`task_subtasks`):**
-     - *Code-level rollback:* Revert app code; `task_subtasks` sits unused with zero impact on `tasks`.
-     - *Schema rollback:* Dump `task_subtasks`, then `DROP TABLE task_subtasks`.
+     - _Code-level rollback:_ Revert app code; `task_subtasks` sits unused with zero impact on `tasks`.
+     - _Schema rollback:_ Dump `task_subtasks`, then `DROP TABLE task_subtasks`.
    - **`WP-1B-07` (`recurrence_rules`, `tasks.recurrence_rule_id` / `occurrence_index`):**
-     - *Code-level rollback:* Revert app code; existing generated task rows remain normal standalone tasks.
-     - *Schema rollback:* Dump `recurrence_rules`, drop unique index & FK columns on `tasks`, drop `recurrence_rules` and `recurrence_frequency` enum.
+     - _Code-level rollback:_ Revert app code; existing generated task rows remain normal standalone tasks.
+     - _Schema rollback:_ Dump `recurrence_rules`, drop unique index & FK columns on `tasks`, drop `recurrence_rules` and `recurrence_frequency` enum.
    - **`WP-1B-08` (Calendar View):**
-     - *Rollback:* Zero DB schema changes in `WP-1B-08`; pure code revert restores prior views with zero data impact.
+     - _Rollback:_ Zero DB schema changes in `WP-1B-08`; pure code revert restores prior views with zero data impact.
 
 ---
 
@@ -577,42 +598,42 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
 
 ### 10.1 `FR-EXT` to Work-Package Traceability
 
-| `FR-EXT` ID | Extension Name | Work Package(s) | Key Deliverables |
-|---|---|---|---|
-| `FR-EXT-001` | Projects, categories and tags | `WP-1B-03` | `projects`, `tags`, `task_tags`, project/tag services, APIs, pickers, filters (no Categories per `D-045`) |
-| `FR-EXT-002` | Subtasks and checklists | `WP-1B-04` | `task_subtasks` (flat 1-level), auto-complete parent (`D-046`), subtask service/APIs, checklist UI |
-| `FR-EXT-003` | Today and Upcoming views | `WP-1B-05` | Home `Today's Tasks` + separate `Undated Tasks` (`D-047`), Upcoming view, `APP_TIMEZONE` + DST helpers |
-| `FR-EXT-004` | Bulk select, complete and delete | `WP-1B-06` | Multi-select UI, `bulk-complete`, `bulk-trash` (permanent bulk delete deferred to Phase 6 per `D-048`) |
-| `FR-EXT-005` | Trash and undo (soft delete) | `WP-1B-02` | `deleted_at`, 30-day retention (`D-049`), Trash view, Undo toast, Restore & single delete APIs |
-| `FR-EXT-006` | Recurring tasks | `WP-1B-07` | `recurrence_rules`, next-on-complete (`D-050`), atomic completion + unique index, skip/stop |
-| `FR-EXT-007` | Kanban or calendar view and dark mode | `WP-1B-01` (Dark mode), `WP-1B-08` (Calendar) | `D-040` verified Dark Mode reuse; Calendar view (`D-051`; Kanban excluded) |
+| `FR-EXT` ID  | Extension Name                        | Work Package(s)                               | Key Deliverables                                                                                          |
+| ------------ | ------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `FR-EXT-001` | Projects, categories and tags         | `WP-1B-03`                                    | `projects`, `tags`, `task_tags`, project/tag services, APIs, pickers, filters (no Categories per `D-045`) |
+| `FR-EXT-002` | Subtasks and checklists               | `WP-1B-04`                                    | `task_subtasks` (flat 1-level), auto-complete parent (`D-046`), subtask service/APIs, checklist UI        |
+| `FR-EXT-003` | Today and Upcoming views              | `WP-1B-05`                                    | Home `Today's Tasks` + separate `Undated Tasks` (`D-047`), Upcoming view, `APP_TIMEZONE` + DST helpers    |
+| `FR-EXT-004` | Bulk select, complete and delete      | `WP-1B-06`                                    | Multi-select UI, `bulk-complete`, `bulk-trash` (permanent bulk delete deferred to Phase 6 per `D-048`)    |
+| `FR-EXT-005` | Trash and undo (soft delete)          | `WP-1B-02`                                    | `deleted_at`, 30-day retention (`D-049`), Trash view, Undo toast, Restore & single delete APIs            |
+| `FR-EXT-006` | Recurring tasks                       | `WP-1B-07`                                    | `recurrence_rules`, next-on-complete (`D-050`), atomic completion + unique index, skip/stop               |
+| `FR-EXT-007` | Kanban or calendar view and dark mode | `WP-1B-01` (Dark mode), `WP-1B-08` (Calendar) | `D-040` verified Dark Mode reuse; Calendar view (`D-051`; Kanban excluded)                                |
 
 ### 10.2 Work-Package Dependency Matrix
 
-| Work Package | Hard Prerequisites | Optional / Soft Synergy | Can Run in Parallel With |
-|---|---|---|---|
-| `WP-1B-01` | `D-040`, `D-047` (Approved) | — | `WP-1B-02` |
-| `WP-1B-02` | `D-049` (Approved) | `WP-1B-01` | `WP-1B-01` |
-| `WP-1B-03` | `WP-1B-02`, `D-045`, `PO-1B-EDGE-07` | — | `WP-1B-04` (coordinate migration numbering) |
-| `WP-1B-04` | `WP-1B-02`, `D-046`, `PO-1B-EDGE-05` | — | `WP-1B-03` (coordinate migration numbering) |
-| `WP-1B-05` | `WP-1B-02`, `D-047` | `WP-1B-03`, `WP-1B-04` | `WP-1B-06` |
-| `WP-1B-06` | `WP-1B-02`, `D-048`, `PO-1B-EDGE-07` | `WP-1B-07` (bulk recurring complete) | `WP-1B-05` |
-| `WP-1B-07` | `WP-1B-02`, `WP-1B-05`, `D-050`, `PO-1B-EDGE-01`..`04` | `WP-1B-03`, `WP-1B-04` | — |
-| `WP-1B-08` | `WP-1B-01`, `WP-1B-02`, `WP-1B-05`, `D-051`, `PO-1B-EDGE-06` | `WP-1B-03`, `WP-1B-07` | `WP-1B-07` |
+| Work Package | Hard Prerequisites                                           | Optional / Soft Synergy              | Can Run in Parallel With                    |
+| ------------ | ------------------------------------------------------------ | ------------------------------------ | ------------------------------------------- |
+| `WP-1B-01`   | `D-040`, `D-047` (Approved)                                  | —                                    | `WP-1B-02`                                  |
+| `WP-1B-02`   | `D-049` (Approved)                                           | `WP-1B-01`                           | `WP-1B-01`                                  |
+| `WP-1B-03`   | `WP-1B-02`, `D-045`, `PO-1B-EDGE-07`                         | —                                    | `WP-1B-04` (coordinate migration numbering) |
+| `WP-1B-04`   | `WP-1B-02`, `D-046`, `PO-1B-EDGE-05`                         | —                                    | `WP-1B-03` (coordinate migration numbering) |
+| `WP-1B-05`   | `WP-1B-02`, `D-047`                                          | `WP-1B-03`, `WP-1B-04`               | `WP-1B-06`                                  |
+| `WP-1B-06`   | `WP-1B-02`, `D-048`, `PO-1B-EDGE-07`                         | `WP-1B-07` (bulk recurring complete) | `WP-1B-05`                                  |
+| `WP-1B-07`   | `WP-1B-02`, `WP-1B-05`, `D-050`, `PO-1B-EDGE-01`..`04`       | `WP-1B-03`, `WP-1B-04`               | —                                           |
+| `WP-1B-08`   | `WP-1B-01`, `WP-1B-02`, `WP-1B-05`, `D-051`, `PO-1B-EDGE-06` | `WP-1B-03`, `WP-1B-07`               | `WP-1B-07`                                  |
 
 ### 10.3 NFR Coverage Matrix
 
-| NFR ID | Target / Rule | Covered By WPs | Verification Method |
-|---|---|---|---|
-| `NFR-PERF-001` | `< 300ms` p95 (up to 1,000 tasks) | `WP-1B-02`, `03`, `04`, `05`, `06`, `08` | Seeded 1,000-task latency integration test |
-| `NFR-REL-002` | Atomic multi-write operations | `WP-1B-03`, `04`, `06`, `07` | Integration transaction rollback & concurrency tests |
-| `NFR-SEC-001` | `SECURITY.md` T2, T3, T6–T10 | `WP-1B-02`–`08` | 2-user isolation tests, Zod negative tests, error checks |
-| `NFR-MAINT-001` | Lint, typecheck, tests pass | All WPs | `eslint .`, `tsc --noEmit`, `vitest`, `next build` |
-| `NFR-MAINT-002` | `>= 80%` service line coverage | All backend WPs | Unit tests + Node `NODE_V8_COVERAGE` (`PO-1B-EDGE-08`) |
-| `NFR-TEST-001` | No network / real model in default tests | All WPs | Offline `npm.cmd run test` & `test:integration` |
-| `NFR-PORT-001` | Windows, macOS, Linux | All WPs | Pure Node/Intl + PostgreSQL |
-| `NFR-I18N-001` | English UI, UTC storage, `APP_TIMEZONE` | `WP-1B-02`, `05`, `07`, `08` | Unit timezone tests + UI inspection |
-| `NFR-A11Y-001` | Keyboard, focus, contrast, `44px` targets | All UI WPs | Chrome DevTools keyboard & contrast audit |
+| NFR ID          | Target / Rule                             | Covered By WPs                           | Verification Method                                      |
+| --------------- | ----------------------------------------- | ---------------------------------------- | -------------------------------------------------------- |
+| `NFR-PERF-001`  | `< 300ms` p95 (up to 1,000 tasks)         | `WP-1B-02`, `03`, `04`, `05`, `06`, `08` | Seeded 1,000-task latency integration test               |
+| `NFR-REL-002`   | Atomic multi-write operations             | `WP-1B-03`, `04`, `06`, `07`             | Integration transaction rollback & concurrency tests     |
+| `NFR-SEC-001`   | `SECURITY.md` T2, T3, T6–T10              | `WP-1B-02`–`08`                          | 2-user isolation tests, Zod negative tests, error checks |
+| `NFR-MAINT-001` | Lint, typecheck, tests pass               | All WPs                                  | `eslint .`, `tsc --noEmit`, `vitest`, `next build`       |
+| `NFR-MAINT-002` | `>= 80%` service line coverage            | All backend WPs                          | Unit tests + Node `NODE_V8_COVERAGE` (`PO-1B-EDGE-08`)   |
+| `NFR-TEST-001`  | No network / real model in default tests  | All WPs                                  | Offline `npm.cmd run test` & `test:integration`          |
+| `NFR-PORT-001`  | Windows, macOS, Linux                     | All WPs                                  | Pure Node/Intl + PostgreSQL                              |
+| `NFR-I18N-001`  | English UI, UTC storage, `APP_TIMEZONE`   | `WP-1B-02`, `05`, `07`, `08`             | Unit timezone tests + UI inspection                      |
+| `NFR-A11Y-001`  | Keyboard, focus, contrast, `44px` targets | All UI WPs                               | Chrome DevTools keyboard & contrast audit                |
 
 ---
 
@@ -620,31 +641,32 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
 
 ### 11.1 Approved Core Product Decisions (`SRS.md` §15)
 
-| SRS Decision ID | `FR-EXT` | Approved Choice | Plan Synchronization |
-|---|---|---|---|
-| `D-040` | `FR-EXT-007` | `System`/`Light`/`Dark` manual theme override confirmed after verifying Phase 1 code | Reused in `WP-1B-01`, `WP-1B-08`; no rebuild |
-| `D-045` | `FR-EXT-001` | Projects (1:N) + Tags (M:N); no separate Categories | Reflected in §3.1, §4.C, `WP-1B-03` |
-| `D-046` | `FR-EXT-002` | Flat checklist (`depth = 1`); auto-complete parent when all subtasks complete | Reflected in §3.2, §4.D, `WP-1B-04`, `AC-1B-005` |
-| `D-047` | `FR-EXT-003` | Home shows today's due tasks + separate `Undated Tasks` section; Upcoming view | Reflected in §3.3, §4.E, `WP-1B-05`, `AC-1B-008` |
-| `D-048` | `FR-EXT-004` | Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6 | Reflected in §3.4, §4.B, `WP-1B-06`, `AC-1B-013` |
-| `D-049` | `FR-EXT-005` | 30-day Trash retention | Reflected in §3.5, §4.F, `WP-1B-02`, `AC-1B-014`–`015` |
-| `D-050` | `FR-EXT-006` | Next-on-completion recurrence generation | Reflected in §3.6, §4.G, `WP-1B-07`, `AC-1B-017`–`018` |
-| `D-051` | `FR-EXT-007` | Calendar view selected; Kanban excluded | Reflected in §3.7, §4.H, `WP-1B-08`, `AC-1B-021` |
+| SRS Decision ID | `FR-EXT`     | Approved Choice                                                                      | Plan Synchronization                                   |
+| --------------- | ------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `D-040`         | `FR-EXT-007` | `System`/`Light`/`Dark` manual theme override confirmed after verifying Phase 1 code | Reused in `WP-1B-01`, `WP-1B-08`; no rebuild           |
+| `D-045`         | `FR-EXT-001` | Projects (1:N) + Tags (M:N); no separate Categories                                  | Reflected in §3.1, §4.C, `WP-1B-03`                    |
+| `D-046`         | `FR-EXT-002` | Flat checklist (`depth = 1`); auto-complete parent when all subtasks complete        | Reflected in §3.2, §4.D, `WP-1B-04`, `AC-1B-005`       |
+| `D-047`         | `FR-EXT-003` | Home shows today's due tasks + separate `Undated Tasks` section; Upcoming view       | Reflected in §3.3, §4.E, `WP-1B-05`, `AC-1B-008`       |
+| `D-048`         | `FR-EXT-004` | Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6                 | Reflected in §3.4, §4.B, `WP-1B-06`, `AC-1B-013`       |
+| `D-049`         | `FR-EXT-005` | 30-day Trash retention                                                               | Reflected in §3.5, §4.F, `WP-1B-02`, `AC-1B-014`–`015` |
+| `D-050`         | `FR-EXT-006` | Next-on-completion recurrence generation                                             | Reflected in §3.6, §4.G, `WP-1B-07`, `AC-1B-017`–`018` |
+| `D-051`         | `FR-EXT-007` | Calendar view selected; Kanban excluded                                              | Reflected in §3.7, §4.H, `WP-1B-08`, `AC-1B-021`       |
 
 ### 11.2 Provisional V1 Implementation Defaults (`SRS.md` §15 — Recorded, No Longer Blocking)
 
-| Default ID | Topic | Provisional V1 Implementation Rule | Status |
-|---|---|---|---|
-| `PO-1B-EDGE-01` | Missed recurring occurrence anchor (`FR-EXT-006`) | Advance next due date from `max(dueDate, now)`. | Provisional V1 Default (Preserved) |
-| `PO-1B-EDGE-02` | Trashing a recurring task (`FR-EXT-006`) | Prompt `"This occurrence"` (default: soft-delete current occurrence only, pausing series) vs. `"Stop series"`. | Provisional V1 Default (Preserved) |
-| `PO-1B-EDGE-03` | Recurring edit scope (`FR-EXT-006`) | Simple `"This occurrence"` vs. `"Future series"` prompt in `TaskFormDialog`. | Provisional V1 Default (Preserved) |
-| `PO-1B-EDGE-04` | Recurring subtask cloning (`FR-EXT-006`, `FR-EXT-002`) | Clone recurring task subtasks into next occurrence, initially unchecked. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-05` | Manual parent complete & subtask reopen (`FR-EXT-002`, `D-046`) | Allow parent completion independently of incomplete subtasks; reopening a completed subtask does NOT automatically reopen the parent. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-06` | Calendar modes & Overdue on Today (`FR-EXT-007`, `FR-EXT-003`) | Calendar supports Month and Week views + simple mobile Agenda view (no drag-and-drop); show overdue tasks in a separate Overdue section on Today. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-07` | Operational numeric bounds (`FR-EXT-001`–`004`) | `100` tasks per bulk op, `20` tags per task, `50` subtasks per task, `14`-day Upcoming horizon. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-08` | Zero-dependency coverage verification (`NFR-MAINT-002`) | Do not add `@vitest/coverage-v8`; verify `>= 80%` service coverage using Node `v24.19.0` `NODE_V8_COVERAGE` with Vitest and service branch/method inspection. | Provisional V1 Default (PO Approved 2026-12-16) |
+| Default ID      | Topic                                                           | Provisional V1 Implementation Rule                                                                                                                            | Status                                          |
+| --------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `PO-1B-EDGE-01` | Missed recurring occurrence anchor (`FR-EXT-006`)               | Advance next due date from `max(dueDate, now)`.                                                                                                               | Provisional V1 Default (Preserved)              |
+| `PO-1B-EDGE-02` | Trashing a recurring task (`FR-EXT-006`)                        | Prompt `"This occurrence"` (default: soft-delete current occurrence only, pausing series) vs. `"Stop series"`.                                                | Provisional V1 Default (Preserved)              |
+| `PO-1B-EDGE-03` | Recurring edit scope (`FR-EXT-006`)                             | Simple `"This occurrence"` vs. `"Future series"` prompt in `TaskFormDialog`.                                                                                  | Provisional V1 Default (Preserved)              |
+| `PO-1B-EDGE-04` | Recurring subtask cloning (`FR-EXT-006`, `FR-EXT-002`)          | Clone recurring task subtasks into next occurrence, initially unchecked.                                                                                      | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-05` | Manual parent complete & subtask reopen (`FR-EXT-002`, `D-046`) | Allow parent completion independently of incomplete subtasks; reopening a completed subtask does NOT automatically reopen the parent.                         | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-06` | Calendar modes & Overdue on Today (`FR-EXT-007`, `FR-EXT-003`)  | Calendar supports Month and Week views + simple mobile Agenda view (no drag-and-drop); show overdue tasks in a separate Overdue section on Today.             | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-07` | Operational numeric bounds (`FR-EXT-001`–`004`)                 | `100` tasks per bulk op, `20` tags per task, `50` subtasks per task, `14`-day Upcoming horizon.                                                               | Provisional V1 Default (PO Approved 2026-12-16) |
+| `PO-1B-EDGE-08` | Zero-dependency coverage verification (`NFR-MAINT-002`)         | Do not add `@vitest/coverage-v8`; verify `>= 80%` service coverage using Node `v24.19.0` `NODE_V8_COVERAGE` with Vitest and service branch/method inspection. | Provisional V1 Default (PO Approved 2026-12-16) |
 
 ### 11.3 Phase 1B Completion Checklist (For Execution After Authorization)
+
 - [x] Core PO decisions (`D-040`, `D-045`–`D-051`) and provisional V1 defaults (`PO-1B-EDGE-01`–`08`) recorded in `SRS.md` §15 and `WP_1B_IMPLEMENTATION_PLAN.md`.
 - [ ] Approved Work Packages (`WP-1B-01` .. `WP-1B-08`) implemented in dependency order without violating `eslint.config.mjs` layer boundaries.
 - [ ] All Drizzle migrations generated via `npm.cmd run db:generate` and applied to both `planora_dev` and `planora_test`.
@@ -656,18 +678,19 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
 
 ### 11.4 Final Implementation Readiness Audit
 
-| Audit Criterion | Status | Repository Evidence |
-|---|---|---|
-| Approved PO product decisions recorded | **PASS** | `D-040`, `D-045`–`D-051` (`Confirmed`) and `PO-1B-EDGE-01`–`08` (`Provisional V1 Default`) recorded in [SRS.md §15](SRS.md#L1003-L1044). Phase 1 Dark Mode verified in `layout.tsx`, `ThemeProvider.tsx`, `SettingsView.tsx`, `globals.css`, plus `lint`/`typecheck`/`21 unit tests` passing. |
-| All 7 `FR-EXT` extensions have complete scope | **PASS** | All 7 (`FR-EXT-001`–`007`) covered with lean V1 schema, repo, service, API, UI, and test plans in §3 & §5. |
-| Work-package dependencies valid | **PASS** | Dependency graph (`WP-1B-01` → `02` → `03`/`04` → `05`/`06` → `07`/`08`) verified in §5 & §10.2. |
-| Migration strategy defined | **PASS** | Forward-only additive Drizzle migrations (`planora_test` then `planora_dev`) defined per WP in §3, §5, §9.2. |
-| Acceptance criteria measurable | **PASS** | `AC-1B-001`–`024` defined in §6 with verified V1 bounds (`PO-1B-EDGE-07`). |
-| Required tests mapped to acceptance criteria | **PASS** | Every `AC-1B-*` mapped to `FR-EXT`, WP, layer, and test file/suite in §6. |
-| Security & NFR coverage documented | **PASS** | `NFR-PERF-001`, `NFR-REL-002`, `NFR-MAINT-001/002` (verified zero-dep `NODE_V8_COVERAGE` plan), `NFR-TEST-001`, `NFR-PORT-001`, `NFR-I18N-001`, `NFR-A11Y-001`, `NFR-SEC-001`, and `SECURITY.md` mapped in §§7 & 10.3. |
-| Rollback strategy documented | **PASS** | Non-destructive backup + per-migration rollback defined in §9.2. |
-| No blocking Product Owner decisions remain | **PASS** | All 8 core decisions (`D-040`, `D-045`–`D-051`) and all 8 provisional V1 defaults (`PO-1B-EDGE-01`–`08`) are recorded; zero unnecessary dependencies or blockers remain. |
+| Audit Criterion                               | Status   | Repository Evidence                                                                                                                                                                                                                                                                           |
+| --------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approved PO product decisions recorded        | **PASS** | `D-040`, `D-045`–`D-051` (`Confirmed`) and `PO-1B-EDGE-01`–`08` (`Provisional V1 Default`) recorded in [SRS.md §15](SRS.md#L1003-L1044). Phase 1 Dark Mode verified in `layout.tsx`, `ThemeProvider.tsx`, `SettingsView.tsx`, `globals.css`, plus `lint`/`typecheck`/`21 unit tests` passing. |
+| All 7 `FR-EXT` extensions have complete scope | **PASS** | All 7 (`FR-EXT-001`–`007`) covered with lean V1 schema, repo, service, API, UI, and test plans in §3 & §5.                                                                                                                                                                                    |
+| Work-package dependencies valid               | **PASS** | Dependency graph (`WP-1B-01` → `02` → `03`/`04` → `05`/`06` → `07`/`08`) verified in §5 & §10.2.                                                                                                                                                                                              |
+| Migration strategy defined                    | **PASS** | Forward-only additive Drizzle migrations (`planora_test` then `planora_dev`) defined per WP in §3, §5, §9.2.                                                                                                                                                                                  |
+| Acceptance criteria measurable                | **PASS** | `AC-1B-001`–`024` defined in §6 with verified V1 bounds (`PO-1B-EDGE-07`).                                                                                                                                                                                                                    |
+| Required tests mapped to acceptance criteria  | **PASS** | Every `AC-1B-*` mapped to `FR-EXT`, WP, layer, and test file/suite in §6.                                                                                                                                                                                                                     |
+| Security & NFR coverage documented            | **PASS** | `NFR-PERF-001`, `NFR-REL-002`, `NFR-MAINT-001/002` (verified zero-dep `NODE_V8_COVERAGE` plan), `NFR-TEST-001`, `NFR-PORT-001`, `NFR-I18N-001`, `NFR-A11Y-001`, `NFR-SEC-001`, and `SECURITY.md` mapped in §§7 & 10.3.                                                                        |
+| Rollback strategy documented                  | **PASS** | Non-destructive backup + per-migration rollback defined in §9.2.                                                                                                                                                                                                                              |
+| No blocking Product Owner decisions remain    | **PASS** | All 8 core decisions (`D-040`, `D-045`–`D-051`) and all 8 provisional V1 defaults (`PO-1B-EDGE-01`–`08`) are recorded; zero unnecessary dependencies or blockers remain.                                                                                                                      |
 
 ### 11.5 Implementation Authorization Gate
+
 **Status: `PHASE 1B READY — AWAITING EXPLICIT IMPLEMENTATION AUTHORIZATION`**  
 All readiness audit criteria pass. Per [AGENTS.md](../AGENTS.md) and [PROCESS.md](PROCESS.md), **Phase 1B implementation has NOT started**; coding begins with `WP-1B-01` as soon as the Product Owner gives separate, explicit authorization to begin implementation.

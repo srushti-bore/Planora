@@ -1,6 +1,6 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists).  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists) + Phase 1B `WP-1B-05` (`Today` & `Upcoming`).  
 **Base URL:** `http://localhost:3000`  
 **User Scoping:** All `/api/tasks*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
@@ -204,6 +204,65 @@ Idempotently restore a soft-deleted task from Trash within the 30-day retention 
   - `200 OK`: `{ "task": TaskDto }`
   - `400 Bad Request`: `VALIDATION_ERROR`
   - `404 Not Found`: `NOT_FOUND` (missing, expired past 30 days, permanently deleted, or owned by another user)
+
+---
+
+## Today & Upcoming (`WP-1B-05` / `FR-EXT-003`, `D-047`, `PO-1B-EDGE-06`, `PO-1B-EDGE-07`, `PO-1B-05-01`, `PO-1B-05-02`)
+
+> Note: All calendar day boundaries (`[startOfToday, startOfTomorrow)`, `[startOfTomorrow, endExclusive)`) are computed server-side in `APP_TIMEZONE` (`Asia/Kolkata` by default) from the server clock. Soft-deleted tasks (`deleted_at IS NOT NULL`) are always excluded.
+
+### `GET /api/tasks/today`
+
+Returns active tasks bucketed for the Home Today view:
+
+- `overdue`: pending (`completed = false`) tasks with `dueDate < startOfToday`
+- `today`: all tasks with `dueDate` in `[startOfToday, startOfTomorrow)` — pending tasks first, completed due-today tasks at the bottom (`PO-1B-05-01`), ordered by `(completed ASC, due_date ASC, priority DESC, created_at DESC)`
+- `undated`: pending (`completed = false`) tasks with `dueDate IS NULL`
+
+- **Responses:**
+  - `200 OK`:
+    ```json
+    {
+      "meta": {
+        "timeZone": "Asia/Kolkata",
+        "todayDateKey": "2026-12-17"
+      },
+      "overdue": [],
+      "today": [],
+      "undated": []
+    }
+    ```
+
+---
+
+### `GET /api/tasks/upcoming`
+
+Returns active tasks falling within the fixed `14`-day inclusive horizon (`Day +1` through `Day +14` in `APP_TIMEZONE`, `PO-1B-EDGE-07`), grouped chronologically by local `dateKey` (`YYYY-MM-DD`). Completed tasks are hidden by default (`PO-1B-05-02`); setting `includeCompleted=true` reveals completed tasks only inside the same 14-day window.
+
+- **Query Parameters (strict — unknown keys such as `days` are rejected with `400 VALIDATION_ERROR`):**
+  - `includeCompleted` (optional): `'true' | 'false'` (defaults to false)
+  - `projectId` (optional): `'unassigned'` or Project UUID
+  - `tagId` (optional): Tag UUID
+- **Responses:**
+  - `200 OK`:
+    ```json
+    {
+      "meta": {
+        "timeZone": "Asia/Kolkata",
+        "startDateKey": "2026-12-18",
+        "endDateKey": "2026-12-31",
+        "days": 14
+      },
+      "groups": [
+        {
+          "dateKey": "2026-12-18",
+          "label": "Tomorrow — Fri, Dec 18",
+          "tasks": []
+        }
+      ]
+    }
+    ```
+  - `400 Bad Request`: `VALIDATION_ERROR` (invalid query parameter or disallowed parameter such as `days=30`)
 
 ---
 

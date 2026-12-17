@@ -283,4 +283,84 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
       taskService.permanentDelete('local-user', 'active-task', now),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it('computes APP_TIMEZONE bounds and returns Overdue, Today, and Undated sections (FR-EXT-003, D-047)', async () => {
+    const now = new Date('2026-12-17T09:30:00.000Z'); // 15:00 IST Dec 17
+    const overdueRow = makeEnrichedTask({
+      id: '11111111-1111-4111-8111-111111111111',
+      title: 'Overdue task',
+      dueDate: new Date('2026-12-16T10:00:00.000Z'),
+    });
+    const todayRow = makeEnrichedTask({
+      id: '22222222-2222-4222-8222-222222222222',
+      title: 'Today task',
+      dueDate: new Date('2026-12-17T12:00:00.000Z'),
+    });
+    const undatedRow = makeEnrichedTask({
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Undated task',
+      dueDate: null,
+    });
+
+    const spy = vi.spyOn(taskRepository, 'findTodayBuckets').mockResolvedValueOnce({
+      overdue: [overdueRow],
+      today: [todayRow],
+      undated: [undatedRow],
+    });
+
+    const res = await taskService.getToday('local-user', 'Asia/Kolkata', now);
+
+    expect(spy).toHaveBeenCalledWith(
+      'local-user',
+      new Date('2026-12-16T18:30:00.000Z'),
+      new Date('2026-12-17T18:30:00.000Z'),
+    );
+    expect(res.meta).toEqual({ timeZone: 'Asia/Kolkata', todayDateKey: '2026-12-17' });
+    expect(res.overdue.map((t) => t.id)).toEqual([overdueRow.task.id]);
+    expect(res.today.map((t) => t.id)).toEqual([todayRow.task.id]);
+    expect(res.undated.map((t) => t.id)).toEqual([undatedRow.task.id]);
+  });
+
+  it('groups Upcoming tasks chronologically across fixed 14-day window (FR-EXT-003, PO-1B-EDGE-07)', async () => {
+    const now = new Date('2026-12-17T09:30:00.000Z'); // 15:00 IST Dec 17
+    const day1Pending = makeEnrichedTask({
+      id: '11111111-1111-4111-8111-111111111111',
+      title: 'Tomorrow early IST',
+      completed: false,
+      dueDate: new Date('2026-12-17T20:30:00.000Z'), // 02:00 IST Dec 18
+    });
+    const day14Task = makeEnrichedTask({
+      id: '22222222-2222-4222-8222-222222222222',
+      title: 'Day +14 task',
+      completed: true,
+      dueDate: new Date('2026-12-31T18:00:00.000Z'), // 23:30 IST Dec 31
+    });
+
+    const spy = vi
+      .spyOn(taskRepository, 'findUpcomingWindow')
+      .mockResolvedValueOnce([day1Pending, day14Task]);
+
+    const res = await taskService.getUpcoming(
+      'local-user',
+      { includeCompleted: true },
+      'Asia/Kolkata',
+      now,
+    );
+
+    expect(spy).toHaveBeenCalledWith(
+      'local-user',
+      new Date('2026-12-17T18:30:00.000Z'),
+      new Date('2026-12-31T18:30:00.000Z'),
+      { includeCompleted: true },
+    );
+    expect(res.meta).toEqual({
+      timeZone: 'Asia/Kolkata',
+      startDateKey: '2026-12-18',
+      endDateKey: '2026-12-31',
+      days: 14,
+    });
+    expect(res.groups.map((g) => g.dateKey)).toEqual(['2026-12-18', '2026-12-31']);
+    expect(res.groups[0]?.label).toBe('Tomorrow — Fri, Dec 18');
+    expect(res.groups[1]?.label).toBe('Thu, Dec 31');
+  });
 });
