@@ -114,4 +114,26 @@ describe('projectService unit tests (FR-EXT-001, D-045)', () => {
       projectService.delete('local-user', 'p1', { mode: 'reassign', targetProjectId: 'p2' }),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it('maps 23505 race conditions on update, rethrows non-conflict DB errors, and falls back unknown color keys', async () => {
+    vi.spyOn(projectRepository, 'findByNameCaseInsensitive').mockResolvedValue(null);
+    vi.spyOn(projectRepository, 'create').mockRejectedValueOnce(new Error('connection lost'));
+    await expect(
+      projectService.create('local-user', { name: 'Err', colorKey: 'indigo' }),
+    ).rejects.toThrow('connection lost');
+
+    vi.spyOn(projectRepository, 'update')
+      .mockRejectedValueOnce({ cause: { code: '23505' } })
+      .mockRejectedValueOnce(new Error('update failed'))
+      .mockResolvedValueOnce(makeProjectWithCount({ colorKey: 'bad-color' }));
+
+    await expect(
+      projectService.update('local-user', 'p1', { name: 'Race' }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(projectService.update('local-user', 'p1', { name: 'Boom' })).rejects.toThrow(
+      'update failed',
+    );
+    const fallback = await projectService.update('local-user', 'p1', {});
+    expect(fallback.colorKey).toBe('slate');
+  });
 });

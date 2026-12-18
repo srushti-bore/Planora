@@ -5,11 +5,11 @@
 **Product:** Planora — AI-Powered To-Do & Personal Assistant  
 **Phase / Work Package:** Phase 1B — `WP-1B-06` (Bulk Select, Complete & Safe Move-to-Trash)  
 **Document Type:** Architecture, UX, API Contracts, Security, Concurrency & QA Plan  
-**Status:** `WP-1B-06 IMPLEMENTED LOCALLY — READY FOR PRODUCT OWNER ACCEPTANCE`  
+**Status:** `WP-1B-06 COMMITTED (520ee7f) — PRODUCT OWNER ACCEPTED (2026-12-17)`
 **Date:** 2026-12-17
 
 > [!NOTE]
-> **IMPLEMENTATION EVIDENCE:** `WP-1B-06` was implemented under Product Owner authorization across `validation`, `repositories`, `services`, `app/api/tasks/bulk-*`, `components/tasks`, `components/ui`, and unit/integration tests with zero schema changes (`59/59` unit tests, `29/29` integration tests on `planora_test` including `23.1ms` / `12.2ms` / `26.6ms` 100-task latency, Prettier, ESLint, `tsc --noEmit`, `next build`, and isolated Chrome `360px`–`1440px` checks). Awaiting final Product Owner acceptance before commit.
+> **FORMAL PRODUCT OWNER ACCEPTANCE (2026-12-17):** Product Owner decision: **ACCEPTED** — _"Accept WP-1B-06 with the documented limitations and benchmark notes retained."_ Supported by `WP_1B_06_PRODUCT_OWNER_ACCEPTANCE_AUDIT.md` (`READY FOR PRODUCT OWNER ACCEPTANCE`: `12/12` approved requirements passed, `59/59` unit tests, `5/5` bulk integration tests on `planora_test` passing `< 300ms` direct route-handler threshold across `500` seeded rows while excluding external HTTP TCP socket latency, ESLint, `tsc --noEmit`, `next build`, and fresh post-commit `7/7` Chrome DevTools smoke test with `149/149` HTTP requests OK and `0` console/hydration errors). Pre-existing `WP-1B-03` `projects-tags-api.test.ts` parallel-contention observation (`TD-TEST-003`) as well as `TD-TEST-001` and `TD-TEST-002` remain documented separately.
 
 ---
 
@@ -421,4 +421,4 @@ _(Rollback on `not_found` executes only Query 1 + `ROLLBACK` = `3` DB round trip
 
 ---
 
-**WP-1B-06 — IMPLEMENTATION COMPLETE — READY FOR PRODUCT OWNER ACCEPTANCE**
+**WP-1B-06 — COMMITTED (`520ee7f`) & PRODUCT OWNER ACCEPTED (`2026-12-17`)** _(with documented limitations `TD-TEST-001`–`003` and direct-handler benchmark scope retained)_

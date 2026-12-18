@@ -64,4 +64,28 @@ describe('tagService unit tests (FR-EXT-001, D-045)', () => {
     await expect(tagService.delete('local-user', 't1')).resolves.toBeUndefined();
     await expect(tagService.delete('other-user', 't1')).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it('maps PostgreSQL 23505 race conditions to ConflictError and falls back invalid color keys', async () => {
+    vi.spyOn(tagRepository, 'findByNameCaseInsensitive').mockResolvedValue(null);
+    vi.spyOn(tagRepository, 'create')
+      .mockRejectedValueOnce({ code: '23505' })
+      .mockRejectedValueOnce(new Error('db unavailable'));
+
+    await expect(
+      tagService.create('local-user', { name: 'race', colorKey: 'rose' }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(
+      tagService.create('local-user', { name: 'boom', colorKey: 'rose' }),
+    ).rejects.toThrow('db unavailable');
+
+    vi.spyOn(tagRepository, 'update')
+      .mockRejectedValueOnce({ cause: { code: '23505' } })
+      .mockResolvedValueOnce(makeTagWithCount({ colorKey: 'unknown' }));
+
+    await expect(tagService.update('local-user', 't1', { name: 'race' })).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    const fallback = await tagService.update('local-user', 't1', {});
+    expect(fallback.colorKey).toBe('sky');
+  });
 });

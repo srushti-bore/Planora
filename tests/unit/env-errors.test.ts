@@ -2,8 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { getCurrentUserId, LOCAL_USER_ID } from '@/lib/current-user';
 import { parseEnv } from '@/lib/env';
-import { InternalError, ModelUnavailableError, NotFoundError, mapErrorToHttp } from '@/lib/errors';
-import { redactSensitive } from '@/lib/logger';
+import {
+  InternalError,
+  ModelUnavailableError,
+  NotFoundError,
+  RateLimitedError,
+  ValidationError,
+  mapErrorToHttp,
+} from '@/lib/errors';
+import { parseJsonBody } from '@/lib/http';
+import { logger, redactSensitive } from '@/lib/logger';
 import { healthRepository } from '@/repositories/health.repository';
 import { healthService } from '@/services/health.service';
 
@@ -87,5 +95,50 @@ describe('Phase 0 Foundation unit checks (NFR-PORT-001, NFR-MAINT-001)', () => {
     expect(degraded.database).toBe('disconnected');
 
     spy.mockRestore();
+  });
+
+  it('handles RateLimitedError, unknown error fallback, invalid JSON body, and structured logger levels', async () => {
+    const rate = mapErrorToHttp(new RateLimitedError());
+    expect(rate.status).toBe(429);
+    expect(rate.body.error.code).toBe('RATE_LIMITED');
+
+    const unknown = mapErrorToHttp('unexpected string error');
+    expect(unknown.status).toBe(500);
+    expect(unknown.body.error.code).toBe('INTERNAL');
+
+    await expect(
+      parseJsonBody(new Request('http://localhost/test', { method: 'POST', body: '{bad json' })),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const errSummary = redactSensitive({
+      err: new Error('boom'),
+      list: [{ token: 'abc' }, 'ok'],
+    }) as { err: { name: string; message: string }; list: Array<{ token?: string } | string> };
+    expect(errSummary.err).toEqual({ name: 'Error', message: 'boom' });
+    expect(errSummary.list[0]).toEqual({ token: '[REDACTED]' });
+
+    const prevLevel = process.env.LOG_LEVEL;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      process.env.LOG_LEVEL = 'warn';
+      logger.debug('hidden debug');
+      expect(infoSpy).not.toHaveBeenCalled();
+
+      logger.warn('visible warn', { apiKey: '123' });
+      expect(warnSpy).toHaveBeenCalledOnce();
+
+      process.env.LOG_LEVEL = 'debug';
+      logger.debug('visible debug');
+      expect(infoSpy).toHaveBeenCalledOnce();
+    } finally {
+      if (prevLevel === undefined) {
+        delete process.env.LOG_LEVEL;
+      } else {
+        process.env.LOG_LEVEL = prevLevel;
+      }
+      warnSpy.mockRestore();
+      infoSpy.mockRestore();
+    }
   });
 });

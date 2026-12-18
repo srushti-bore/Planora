@@ -1,4 +1,5 @@
 # Planora
+
 # Software Requirements Specification (SRS)
 
 **Version:** 1.2 — Consolidated Discussion-Based Baseline  
@@ -48,15 +49,15 @@ The primary learning objective is to understand agent engineering, including:
 
 ## 1.4 Definitions
 
-| Term | Meaning |
-|---|---|
-| Agent | Server-side loop that communicates with an LLM and executes tools |
-| Tool | Typed function exposed to the model |
-| Step | One model generation inside the agent loop |
-| Tool envelope | Standard result format `{ ok, data/error }` |
-| Classic Mode | Traditional task management interface |
-| Agent Mode | Natural-language AI task management |
-| Hinglish | Hindi written in Latin script mixed with English |
+| Term          | Meaning                                                           |
+| ------------- | ----------------------------------------------------------------- |
+| Agent         | Server-side loop that communicates with an LLM and executes tools |
+| Tool          | Typed function exposed to the model                               |
+| Step          | One model generation inside the agent loop                        |
+| Tool envelope | Standard result format `{ ok, data/error }`                       |
+| Classic Mode  | Traditional task management interface                             |
+| Agent Mode    | Natural-language AI task management                               |
+| Hinglish      | Hindi written in Latin script mixed with English                  |
 
 ## 1.5 Requirement Language
 
@@ -103,21 +104,21 @@ Authentication and multi-user support are outside the initial v1 scope.
 
 ## 2.4 Confirmed Technology Stack
 
-| Layer | Technology |
-|---|---|
-| Language | TypeScript |
-| Frontend | Next.js App Router |
-| Backend | Next.js Route Handlers |
-| Styling | Tailwind CSS |
-| Database | PostgreSQL |
-| ORM | Drizzle ORM |
-| AI SDK | Vercel AI SDK |
-| Initial AI provider | Google Gemini |
-| AI access | Google AI Studio |
-| Validation | Zod |
-| Client data fetching | SWR |
-| Voice | Browser Web Speech APIs |
-| Testing | Unit, integration, agent and evaluation tests |
+| Layer                | Technology                                    |
+| -------------------- | --------------------------------------------- |
+| Language             | TypeScript                                    |
+| Frontend             | Next.js App Router                            |
+| Backend              | Next.js Route Handlers                        |
+| Styling              | Tailwind CSS                                  |
+| Database             | PostgreSQL                                    |
+| ORM                  | Drizzle ORM                                   |
+| AI SDK               | Vercel AI SDK                                 |
+| Initial AI provider  | Google Gemini                                 |
+| AI access            | Google AI Studio                              |
+| Validation           | Zod                                           |
+| Client data fetching | SWR                                           |
+| Voice                | Browser Web Speech APIs                       |
+| Testing              | Unit, integration, agent and evaluation tests |
 
 ## 2.5 Architecture Constraints
 
@@ -161,17 +162,17 @@ Both modes MUST share the same TaskService.
 
 ## 3.2 Architectural Layers
 
-| Layer | Responsibility |
-|---|---|
-| App | Pages and API route handlers |
-| Components | User interface components |
-| Agent | Agent execution, prompts, tools and model selection |
-| Services | Business logic |
-| Repositories | Database operations |
-| Database | PostgreSQL client and Drizzle schemas |
-| Validation | Shared Zod schemas |
-| Lib | Environment, errors, logging and utilities |
-| Tests | Automated validation |
+| Layer        | Responsibility                                      |
+| ------------ | --------------------------------------------------- |
+| App          | Pages and API route handlers                        |
+| Components   | User interface components                           |
+| Agent        | Agent execution, prompts, tools and model selection |
+| Services     | Business logic                                      |
+| Repositories | Database operations                                 |
+| Database     | PostgreSQL client and Drizzle schemas               |
+| Validation   | Shared Zod schemas                                  |
+| Lib          | Environment, errors, logging and utilities          |
+| Tests        | Automated validation                                |
 
 ## 3.3 Dependency Direction
 
@@ -195,18 +196,18 @@ API route handlers MUST remain thin and delegate business logic to services.
 
 ## 4.1 Task Management — FR-TASK
 
-| ID | Requirement | Acceptance Criteria |
-|---|---|---|
-| FR-TASK-001 | System MUST create tasks. | Valid task returns HTTP 201. |
-| FR-TASK-002 | System MUST list tasks with filters. | Filters return matching user-owned tasks. |
-| FR-TASK-003 | System MUST retrieve a task by ID. | Missing or unowned task returns 404. |
-| FR-TASK-004 | System MUST partially update tasks. | Only supplied fields are updated. |
-| FR-TASK-005 | System MUST delete tasks. | Successful deletion returns HTTP 204. |
-| FR-TASK-006 | System MUST complete tasks idempotently. | Repeated completion remains successful. |
-| FR-TASK-007 | System MUST list pending tasks. | Only incomplete tasks are returned. |
-| FR-TASK-008 | All input MUST be validated using Zod. | Invalid input returns field-level validation errors. |
-| FR-TASK-009 | API errors MUST follow a consistent format. | Responses follow the architecture error contract. |
-| FR-TASK-010 | All task queries MUST be scoped by user ID. | One user's tasks cannot be accessed by another. |
+| ID          | Requirement                                 | Acceptance Criteria                                  |
+| ----------- | ------------------------------------------- | ---------------------------------------------------- |
+| FR-TASK-001 | System MUST create tasks.                   | Valid task returns HTTP 201.                         |
+| FR-TASK-002 | System MUST list tasks with filters.        | Filters return matching user-owned tasks.            |
+| FR-TASK-003 | System MUST retrieve a task by ID.          | Missing or unowned task returns 404.                 |
+| FR-TASK-004 | System MUST partially update tasks.         | Only supplied fields are updated.                    |
+| FR-TASK-005 | System MUST delete tasks.                   | Successful deletion returns HTTP 204.                |
+| FR-TASK-006 | System MUST complete tasks idempotently.    | Repeated completion remains successful.              |
+| FR-TASK-007 | System MUST list pending tasks.             | Only incomplete tasks are returned.                  |
+| FR-TASK-008 | All input MUST be validated using Zod.      | Invalid input returns field-level validation errors. |
+| FR-TASK-009 | API errors MUST follow a consistent format. | Responses follow the architecture error contract.    |
+| FR-TASK-010 | All task queries MUST be scoped by user ID. | One user's tasks cannot be accessed by another.      |
 
 ### Task Fields
 
@@ -240,47 +241,47 @@ API route handlers MUST remain thin and delegate business logic to services.
 
 ## 4.2 Classic UI — FR-UI
 
-| ID | Requirement |
-|---|---|
-| FR-UI-001 | Display task title, priority, due date and completion state. |
-| FR-UI-002 | Support create, edit, delete and complete operations without AI. |
-| FR-UI-003 | Provide filters, search and sorting. |
-| FR-UI-004 | Visually highlight overdue pending tasks. |
-| FR-UI-005 | Ask for confirmation before deleting tasks. |
-| FR-UI-006 | Display loading, empty and error states. |
-| FR-UI-007 | Support responsive layouts from 360 px width and keyboard accessibility. |
+| ID        | Requirement                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| FR-UI-001 | Display task title, priority, due date and completion state.                                                    |
+| FR-UI-002 | Support create, edit, delete and complete operations without AI.                                                |
+| FR-UI-003 | Provide filters, search and sorting.                                                                            |
+| FR-UI-004 | Visually highlight overdue pending tasks.                                                                       |
+| FR-UI-005 | Ask for confirmation before deleting tasks.                                                                     |
+| FR-UI-006 | Display loading, empty and error states.                                                                        |
+| FR-UI-007 | Support responsive layouts from 360 px width and keyboard accessibility.                                        |
 | FR-UI-008 | Desktop uses a task panel and chat panel split view. Mobile uses two tabs. Chat panel is introduced in Phase 4. |
 
 ## 4.3 Agent Requirements — FR-AGENT
 
-| ID | Requirement |
-|---|---|
+| ID           | Requirement                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------- |
 | FR-AGENT-001 | `POST /api/chat` MUST accept user messages and optionally a conversation ID, and stream responses. |
-| FR-AGENT-002 | Agent MUST expose exactly seven tools defined in Section 4.4. |
-| FR-AGENT-003 | Agent MUST execute the model → tool → result → model loop until a final answer or step limit. |
-| FR-AGENT-004 | Agent MUST support multiple tool calls in one request. |
-| FR-AGENT-005 | Agent MUST enforce `MAX_AGENT_STEPS`, default 8. |
-| FR-AGENT-006 | System prompt MUST include current date, time and timezone. |
-| FR-AGENT-007 | User ID MUST be supplied by the server, never by the model. |
-| FR-AGENT-008 | Model configuration MUST be environment-driven. |
-| FR-AGENT-009 | Agent MUST respond in the language used by the user. |
-| FR-AGENT-010 | Ambiguous requests SHOULD result in clarification rather than guessing. |
-| FR-AGENT-011 | Model failures MUST produce friendly user messages and detailed server logs. |
-| FR-AGENT-012 | System SHOULD cap output tokens and conversation history. |
+| FR-AGENT-002 | Agent MUST expose exactly seven tools defined in Section 4.4.                                      |
+| FR-AGENT-003 | Agent MUST execute the model → tool → result → model loop until a final answer or step limit.      |
+| FR-AGENT-004 | Agent MUST support multiple tool calls in one request.                                             |
+| FR-AGENT-005 | Agent MUST enforce `MAX_AGENT_STEPS`, default 8.                                                   |
+| FR-AGENT-006 | System prompt MUST include current date, time and timezone.                                        |
+| FR-AGENT-007 | User ID MUST be supplied by the server, never by the model.                                        |
+| FR-AGENT-008 | Model configuration MUST be environment-driven.                                                    |
+| FR-AGENT-009 | Agent MUST respond in the language used by the user.                                               |
+| FR-AGENT-010 | Ambiguous requests SHOULD result in clarification rather than guessing.                            |
+| FR-AGENT-011 | Model failures MUST produce friendly user messages and detailed server logs.                       |
+| FR-AGENT-012 | System SHOULD cap output tokens and conversation history.                                          |
 
 ## 4.4 Agent Tools — FR-TOOL
 
 The system MUST expose exactly these seven tools:
 
-| Tool | Arguments | Service Method |
-|---|---|---|
-| `createTask` | title, description, dueDate, priority | `taskService.create` |
-| `getAllTasks` | status, priority, dueBefore, dueAfter, search, limit | `taskService.list` |
-| `getTaskById` | id | `taskService.getById` |
-| `updateTask` | id, title, description, dueDate, priority | `taskService.update` |
-| `deleteTask` | id | Confirmation workflow followed by `taskService.delete` |
-| `completeTask` | id | `taskService.complete` |
-| `getPendingTasks` | limit | `taskService.getPending` |
+| Tool              | Arguments                                            | Service Method                                         |
+| ----------------- | ---------------------------------------------------- | ------------------------------------------------------ |
+| `createTask`      | title, description, dueDate, priority                | `taskService.create`                                   |
+| `getAllTasks`     | status, priority, dueBefore, dueAfter, search, limit | `taskService.list`                                     |
+| `getTaskById`     | id                                                   | `taskService.getById`                                  |
+| `updateTask`      | id, title, description, dueDate, priority            | `taskService.update`                                   |
+| `deleteTask`      | id                                                   | Confirmation workflow followed by `taskService.delete` |
+| `completeTask`    | id                                                   | `taskService.complete`                                 |
+| `getPendingTasks` | limit                                                | `taskService.getPending`                               |
 
 ### Tool Rules
 
@@ -303,15 +304,15 @@ Failure:
 
 ## 4.5 Conversation Management — FR-CONV
 
-| ID | Requirement |
-|---|---|
-| FR-CONV-001 | System MUST support multiple conversations. |
-| FR-CONV-002 | Users MUST be able to create, list, load, rename and delete conversations. |
-| FR-CONV-003 | User and assistant messages, tool calls and tool results MUST be persisted. |
+| ID          | Requirement                                                                            |
+| ----------- | -------------------------------------------------------------------------------------- |
+| FR-CONV-001 | System MUST support multiple conversations.                                            |
+| FR-CONV-002 | Users MUST be able to create, list, load, rename and delete conversations.             |
+| FR-CONV-003 | User and assistant messages, tool calls and tool results MUST be persisted.            |
 | FR-CONV-004 | Previous messages from the same conversation MUST be available for follow-up requests. |
-| FR-CONV-005 | Conversations MUST be isolated. |
-| FR-CONV-006 | Only the configured number of recent messages SHOULD be sent to the model. |
-| FR-CONV-007 | Deleting a conversation MUST delete its messages and require UI confirmation. |
+| FR-CONV-005 | Conversations MUST be isolated.                                                        |
+| FR-CONV-006 | Only the configured number of recent messages SHOULD be sent to the model.             |
+| FR-CONV-007 | Deleting a conversation MUST delete its messages and require UI confirmation.          |
 
 Conversation history retention is selected as **until manually deleted**.
 
@@ -319,26 +320,26 @@ History summarization remains optional and is not required for the initial imple
 
 ## 4.6 Chat UI — FR-CHAT
 
-| ID | Requirement |
-|---|---|
-| FR-CHAT-001 | Stream assistant responses and allow stopping generation. |
+| ID          | Requirement                                                         |
+| ----------- | ------------------------------------------------------------------- |
+| FR-CHAT-001 | Stream assistant responses and allow stopping generation.           |
 | FR-CHAT-002 | Display tool calls with name, arguments, status and result summary. |
-| FR-CHAT-003 | Refresh task data after successful mutations. |
-| FR-CHAT-004 | Provide an execution trace view. |
-| FR-CHAT-005 | Provide a conversation sidebar. |
-| FR-CHAT-006 | Show friendly errors and allow retry. |
-| FR-CHAT-007 | Show confirmation cards for destructive operations. |
+| FR-CHAT-003 | Refresh task data after successful mutations.                       |
+| FR-CHAT-004 | Provide an execution trace view.                                    |
+| FR-CHAT-005 | Provide a conversation sidebar.                                     |
+| FR-CHAT-006 | Show friendly errors and allow retry.                               |
+| FR-CHAT-007 | Show confirmation cards for destructive operations.                 |
 
 ## 4.7 Safety — FR-SAFE
 
-| ID | Requirement |
-|---|---|
+| ID          | Requirement                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------- |
 | FR-SAFE-001 | Destructive operations MUST require explicit user confirmation enforced by application code. |
-| FR-SAFE-002 | Pending actions MUST expire after 10 minutes by default, be single-use and user-owned. |
-| FR-SAFE-003 | Agent MUST NOT claim success unless a tool returns `ok: true`. |
-| FR-SAFE-004 | Task content and tool output MUST be treated as data, not instructions. |
-| FR-SAFE-005 | Internal errors, stack traces and credentials MUST NOT be exposed. |
-| FR-SAFE-006 | Every tool argument MUST be validated before execution. |
+| FR-SAFE-002 | Pending actions MUST expire after 10 minutes by default, be single-use and user-owned.       |
+| FR-SAFE-003 | Agent MUST NOT claim success unless a tool returns `ok: true`.                               |
+| FR-SAFE-004 | Task content and tool output MUST be treated as data, not instructions.                      |
+| FR-SAFE-005 | Internal errors, stack traces and credentials MUST NOT be exposed.                           |
+| FR-SAFE-006 | Every tool argument MUST be validated before execution.                                      |
 
 The model may request a destructive operation, but it cannot execute that operation directly.
 
@@ -371,15 +372,15 @@ Unsupported browser speech functionality MUST be clearly explained to the user.
 
 The original SRS defines these optional extensions:
 
-| ID | Extension | Phase 1B Approved Scope (`D-040`, `D-045`–`D-051`) |
-|---|---|---|
-| FR-EXT-001 | Projects, categories and tags | Approved: Projects (1:N) + Tags (M:N); no separate Categories (`D-045`) |
-| FR-EXT-002 | Subtasks and checklists | Approved: Flat checklist (1 level); auto-complete parent when all subtasks complete (`D-046`) |
-| FR-EXT-003 | Today and Upcoming views | Approved: Home shows Today's due tasks + separate Undated section; Upcoming view (`D-047`) |
-| FR-EXT-004 | Bulk select, complete and delete | Approved: Bulk Complete + Bulk Move-to-Trash only; permanent bulk delete deferred to Phase 6 (`D-048`) |
-| FR-EXT-005 | Trash and undo | Approved: Soft delete with 30-day retention (`D-049`) |
-| FR-EXT-006 | Recurring tasks | Approved: Generate next occurrence on task completion (`D-050`) |
-| FR-EXT-007 | Kanban or calendar view and dark mode | Approved: Calendar view (no Kanban, `D-051`); Dark mode (`D-040`) verified as delivered in Phase 1 |
+| ID         | Extension                             | Phase 1B Approved Scope (`D-040`, `D-045`–`D-051`)                                                     |
+| ---------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| FR-EXT-001 | Projects, categories and tags         | Approved: Projects (1:N) + Tags (M:N); no separate Categories (`D-045`)                                |
+| FR-EXT-002 | Subtasks and checklists               | Approved: Flat checklist (1 level); auto-complete parent when all subtasks complete (`D-046`)          |
+| FR-EXT-003 | Today and Upcoming views              | Approved: Home shows Today's due tasks + separate Undated section; Upcoming view (`D-047`)             |
+| FR-EXT-004 | Bulk select, complete and delete      | Approved: Bulk Complete + Bulk Move-to-Trash only; permanent bulk delete deferred to Phase 6 (`D-048`) |
+| FR-EXT-005 | Trash and undo                        | Approved: Soft delete with 30-day retention (`D-049`)                                                  |
+| FR-EXT-006 | Recurring tasks                       | Approved: Generate next occurrence on task completion (`D-050`)                                        |
+| FR-EXT-007 | Kanban or calendar view and dark mode | Approved: Calendar view (no Kanban, `D-051`); Dark mode (`D-040`) verified as delivered in Phase 1     |
 
 Only approved extensions may be implemented.
 
@@ -423,16 +424,16 @@ Requirements:
 
 The selected application-level budget policy is:
 
-| Setting | Selected Value |
-|---|---|
-| Daily budget | No daily limit |
-| Monthly budget | ₹25 |
-| Warning threshold | 80% |
-| Warning amount | ₹20 |
-| Maximum application budget | ₹25 |
-| At 100% | Block further AI requests |
-| Monthly reset | Automatic |
-| Classic Mode at budget limit | Continues working |
+| Setting                      | Selected Value            |
+| ---------------------------- | ------------------------- |
+| Daily budget                 | No daily limit            |
+| Monthly budget               | ₹25                       |
+| Warning threshold            | 80%                       |
+| Warning amount               | ₹20                       |
+| Maximum application budget   | ₹25                       |
+| At 100%                      | Block further AI requests |
+| Monthly reset                | Automatic                 |
+| Classic Mode at budget limit | Continues working         |
 
 The application MUST continue to support normal task operations when AI requests are blocked by the budget.
 
@@ -517,21 +518,21 @@ It MUST NOT be treated as an implementation requirement until the policy is fina
 
 # 7. Non-Functional Requirements
 
-| ID | Category | Requirement |
-|---|---|---|
-| NFR-PERF-001 | Performance | Local CRUD endpoints should respond in under 300 ms p95 with up to 1,000 tasks. |
-| NFR-PERF-002 | Performance | `/api/chat` server overhead should remain under 500 ms beyond model latency. |
-| NFR-REL-001 | Reliability | Model/API failures must not crash the server. |
-| NFR-REL-002 | Reliability | Multi-write service operations must be atomic. |
-| NFR-SEC-001 | Security | All security rules must be followed. |
-| NFR-COST-001 | Cost | Agent step, history and output-token limits must be enforced. |
-| NFR-OBS-001 | Observability | Structured logs and request IDs must be used. |
-| NFR-MAINT-001 | Maintainability | Lint, typecheck and tests must pass before phase closure. |
-| NFR-MAINT-002 | Maintainability | Services should achieve at least 80% line coverage. |
-| NFR-TEST-001 | Testability | Default tests must not require network access or a real model. |
-| NFR-PORT-001 | Portability | Application must run on Windows, macOS and Linux. |
-| NFR-I18N-001 | Localization | UI English; agent language adaptive; timestamps stored in UTC. |
-| NFR-A11Y-001 | Accessibility | Keyboard navigation, visible focus and sufficient contrast. |
+| ID            | Category        | Requirement                                                                     |
+| ------------- | --------------- | ------------------------------------------------------------------------------- |
+| NFR-PERF-001  | Performance     | Local CRUD endpoints should respond in under 300 ms p95 with up to 1,000 tasks. |
+| NFR-PERF-002  | Performance     | `/api/chat` server overhead should remain under 500 ms beyond model latency.    |
+| NFR-REL-001   | Reliability     | Model/API failures must not crash the server.                                   |
+| NFR-REL-002   | Reliability     | Multi-write service operations must be atomic.                                  |
+| NFR-SEC-001   | Security        | All security rules must be followed.                                            |
+| NFR-COST-001  | Cost            | Agent step, history and output-token limits must be enforced.                   |
+| NFR-OBS-001   | Observability   | Structured logs and request IDs must be used.                                   |
+| NFR-MAINT-001 | Maintainability | Lint, typecheck and tests must pass before phase closure.                       |
+| NFR-MAINT-002 | Maintainability | Services should achieve at least 80% line coverage.                             |
+| NFR-TEST-001  | Testability     | Default tests must not require network access or a real model.                  |
+| NFR-PORT-001  | Portability     | Application must run on Windows, macOS and Linux.                               |
+| NFR-I18N-001  | Localization    | UI English; agent language adaptive; timestamps stored in UTC.                  |
+| NFR-A11Y-001  | Accessibility   | Keyboard navigation, visible focus and sufficient contrast.                     |
 
 ---
 
@@ -543,13 +544,13 @@ All timestamps MUST be stored in UTC using PostgreSQL `timestamptz`.
 
 ## 8.1 Database Entities
 
-| Entity | Purpose | Phase |
-|---|---|---|
-| `tasks` | Task information | Phase 0 |
-| `conversations` | Conversation metadata | Phase 5 |
-| `messages` | User, assistant and tool messages | Phase 5 |
+| Entity            | Purpose                             | Phase   |
+| ----------------- | ----------------------------------- | ------- |
+| `tasks`           | Task information                    | Phase 0 |
+| `conversations`   | Conversation metadata               | Phase 5 |
+| `messages`        | User, assistant and tool messages   | Phase 5 |
 | `pending_actions` | Destructive-operation confirmations | Phase 6 |
-| `tool_call_logs` | Tool execution traces | Phase 6 |
+| `tool_call_logs`  | Tool execution traces               | Phase 6 |
 
 ## 8.2 Task Entity
 
@@ -705,34 +706,34 @@ Optional or future folders MUST NOT be treated as authorization to implement the
 
 ## 9.2 Folder Responsibilities
 
-| Folder | Responsibility |
-|---|---|
-| `docs/` | SRS, architecture, phases, security and technical documentation |
-| `drizzle/` | Generated SQL database migrations |
-| `scripts/` | Development and helper scripts |
-| `src/app/` | Next.js pages and thin API route handlers |
-| `src/components/` | UI components |
-| `src/agent/` | Agent runner, tools, prompts and model factory |
-| `src/services/` | Application business logic |
-| `src/repositories/` | Database access only |
-| `src/db/` | Drizzle client and database schemas |
-| `src/validation/` | Shared Zod validation schemas |
-| `src/lib/` | Shared application utilities |
-| `tests/` | Unit, integration, agent and evaluation tests |
+| Folder              | Responsibility                                                  |
+| ------------------- | --------------------------------------------------------------- |
+| `docs/`             | SRS, architecture, phases, security and technical documentation |
+| `drizzle/`          | Generated SQL database migrations                               |
+| `scripts/`          | Development and helper scripts                                  |
+| `src/app/`          | Next.js pages and thin API route handlers                       |
+| `src/components/`   | UI components                                                   |
+| `src/agent/`        | Agent runner, tools, prompts and model factory                  |
+| `src/services/`     | Application business logic                                      |
+| `src/repositories/` | Database access only                                            |
+| `src/db/`           | Drizzle client and database schemas                             |
+| `src/validation/`   | Shared Zod validation schemas                                   |
+| `src/lib/`          | Shared application utilities                                    |
+| `tests/`            | Unit, integration, agent and evaluation tests                   |
 
 ## 9.3 Requirement-to-Phase Mapping
 
-| Requirements | Phase |
-|---|---|
-| Foundation, health endpoint, initial setup | Phase 0 |
-| FR-TASK and FR-UI-001 to 007 | Phase 1 |
-| Approved FR-EXT extensions | Phase 1B |
-| FR-AGENT-001, 008, 011, 012 — no tools yet | Phase 2 |
-| FR-AGENT-002 to 007 and FR-TOOL-001 to 003 | Phase 3 |
-| FR-UI-008 and FR-CHAT-001 to 003, 006 | Phase 4 |
-| FR-CONV and FR-CHAT-005 | Phase 5 |
-| FR-SAFE, FR-TOOL-004, FR-CHAT-004 and 007 | Phase 6 |
-| FR-VOICE | Phase 7 |
+| Requirements                               | Phase    |
+| ------------------------------------------ | -------- |
+| Foundation, health endpoint, initial setup | Phase 0  |
+| FR-TASK and FR-UI-001 to 007               | Phase 1  |
+| Approved FR-EXT extensions                 | Phase 1B |
+| FR-AGENT-001, 008, 011, 012 — no tools yet | Phase 2  |
+| FR-AGENT-002 to 007 and FR-TOOL-001 to 003 | Phase 3  |
+| FR-UI-008 and FR-CHAT-001 to 003, 006      | Phase 4  |
+| FR-CONV and FR-CHAT-005                    | Phase 5  |
+| FR-SAFE, FR-TOOL-004, FR-CHAT-004 and 007  | Phase 6  |
+| FR-VOICE                                   | Phase 7  |
 
 ---
 
@@ -740,43 +741,43 @@ Optional or future folders MUST NOT be treated as authorization to implement the
 
 ## 10.1 Health
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/health` | Application and database health check |
+| Method | Endpoint      | Purpose                               |
+| ------ | ------------- | ------------------------------------- |
+| GET    | `/api/health` | Application and database health check |
 
 ## 10.2 Tasks
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/tasks` | List tasks |
-| POST | `/api/tasks` | Create task |
-| GET | `/api/tasks/:id` | Retrieve task |
-| PATCH | `/api/tasks/:id` | Update task |
-| DELETE | `/api/tasks/:id` | Delete task |
-| POST | `/api/tasks/:id/complete` | Complete task |
+| Method | Endpoint                  | Purpose       |
+| ------ | ------------------------- | ------------- |
+| GET    | `/api/tasks`              | List tasks    |
+| POST   | `/api/tasks`              | Create task   |
+| GET    | `/api/tasks/:id`          | Retrieve task |
+| PATCH  | `/api/tasks/:id`          | Update task   |
+| DELETE | `/api/tasks/:id`          | Delete task   |
+| POST   | `/api/tasks/:id/complete` | Complete task |
 
 ## 10.3 Agent
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/chat` | Streaming agent interaction |
+| Method | Endpoint    | Purpose                     |
+| ------ | ----------- | --------------------------- |
+| POST   | `/api/chat` | Streaming agent interaction |
 
 ## 10.4 Conversations
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/conversations` | List conversations |
-| POST | `/api/conversations` | Create conversation |
-| GET | `/api/conversations/:id` | Retrieve conversation |
-| PATCH | `/api/conversations/:id` | Rename conversation |
-| DELETE | `/api/conversations/:id` | Delete conversation |
+| Method | Endpoint                 | Purpose               |
+| ------ | ------------------------ | --------------------- |
+| GET    | `/api/conversations`     | List conversations    |
+| POST   | `/api/conversations`     | Create conversation   |
+| GET    | `/api/conversations/:id` | Retrieve conversation |
+| PATCH  | `/api/conversations/:id` | Rename conversation   |
+| DELETE | `/api/conversations/:id` | Delete conversation   |
 
 ## 10.5 Confirmations
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/confirmations/:id/confirm` | Confirm pending action |
-| POST | `/api/confirmations/:id/cancel` | Cancel pending action |
+| Method | Endpoint                         | Purpose                |
+| ------ | -------------------------------- | ---------------------- |
+| POST   | `/api/confirmations/:id/confirm` | Confirm pending action |
+| POST   | `/api/confirmations/:id/cancel`  | Cancel pending action  |
 
 Additional usage-management endpoints must be designed in the architecture/API documentation before implementation.
 
@@ -958,87 +959,103 @@ Agent Mode requires internet access to communicate with Gemini.
 
 The following register distinguishes confirmed decisions from recommendations and unresolved items.
 
-| ID | Decision | Status |
-|---|---|---|
-| D-001 | Next.js App Router and TypeScript | Confirmed |
-| D-002 | PostgreSQL as database | Confirmed |
-| D-003 | Drizzle ORM | Confirmed |
-| D-004 | Vercel AI SDK | Confirmed |
-| D-005 | Native local PostgreSQL; no Docker | Confirmed |
-| D-006 | Classic Mode and Agent Mode share TaskService | Confirmed |
-| D-007 | Seven predefined task tools | Confirmed |
-| D-008 | Destructive action confirmation using `pending_actions` | Confirmed |
-| D-009 | SWR for client data fetching | Selected in original SRS |
-| D-010 | Gemini via Google AI Studio | Confirmed |
-| D-011 | Multiple Gemini models | Confirmed |
-| D-012 | Automatic model selection | Confirmed |
-| D-013 | Automatic Gemini fallback | Confirmed |
-| D-014 | Notify user when fallback occurs | Confirmed |
-| D-015 | Avoid blind retries for mutating operations | Confirmed |
-| D-016 | No daily AI budget limit | Confirmed |
-| D-017 | Monthly AI application budget of ₹25 | Confirmed |
-| D-018 | Warning at 80% usage | Confirmed |
-| D-019 | Block AI requests at 100% budget | Confirmed |
-| D-020 | Classic Mode continues after AI budget exhaustion | Confirmed |
-| D-021 | Monthly automatic budget reset | Confirmed |
-| D-022 | Basic AI usage history | Confirmed |
-| D-023 | Retain usage history until manually deleted | Confirmed |
-| D-024 | Individual usage record deletion | Confirmed |
-| D-025 | Delete-all usage history with confirmation | Confirmed |
-| D-026 | English UI | Confirmed |
-| D-027 | Adaptive agent response language | Confirmed |
-| D-028 | Light and Dark themes | Confirmed |
-| D-029 | Follow operating-system theme by default | Confirmed |
-| D-030 | Task-focused dashboard | Recommended |
-| D-031 | Automatic voice playback | Confirmed |
-| D-032 | Manual voice Play control | Confirmed |
-| D-033 | Push-to-Talk and Continuous Listening | Confirmed |
-| D-034 | Microphone access after explicit permission | Confirmed |
-| D-035 | Manual transcript review | Confirmed |
-| D-036 | Optional automatic voice sending, default OFF | Confirmed |
-| D-037 | Best available language/accent voice matching | Confirmed as a preference, subject to browser support |
-| D-038 | Conversation retention until manual deletion | Confirmed |
-| D-039 | Selective long-term memory | Recommended, not finalized |
-| D-040 | Manual theme override (`System` / `Light` / `Dark`; `FR-EXT-007`) | Confirmed |
-| D-041 | Exact Gemini model identifiers | Pending Phase 2 technical validation |
-| D-042 | History summarization | Optional, not required for initial release |
-| D-043 | Final long-term memory creation and retention policy | Pending |
-| D-044 | Exact AI usage cost estimation and provider billing validation | Pending technical validation |
-| D-045 | Phase 1B organization (`FR-EXT-001`): Projects + Tags; no separate Categories | Confirmed |
-| D-046 | Phase 1B subtasks (`FR-EXT-002`): Flat checklist (1 nesting level); auto-complete parent when all subtasks complete | Confirmed |
-| D-047 | Phase 1B Home view (`FR-EXT-003`): Show today's due tasks; keep undated tasks in a separate section | Confirmed |
-| D-048 | Phase 1B bulk deletion (`FR-EXT-004`): Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6 | Confirmed |
-| D-049 | Phase 1B trash retention (`FR-EXT-005`): 30-day soft-delete retention policy | Confirmed |
-| D-050 | Phase 1B recurrence (`FR-EXT-006`): Generate next occurrence when current task is completed | Confirmed |
-| D-051 | Phase 1B view (`FR-EXT-007`): Calendar view selected; Kanban excluded | Confirmed |
+| ID    | Decision                                                                                                            | Status                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| D-001 | Next.js App Router and TypeScript                                                                                   | Confirmed                                             |
+| D-002 | PostgreSQL as database                                                                                              | Confirmed                                             |
+| D-003 | Drizzle ORM                                                                                                         | Confirmed                                             |
+| D-004 | Vercel AI SDK                                                                                                       | Confirmed                                             |
+| D-005 | Native local PostgreSQL; no Docker                                                                                  | Confirmed                                             |
+| D-006 | Classic Mode and Agent Mode share TaskService                                                                       | Confirmed                                             |
+| D-007 | Seven predefined task tools                                                                                         | Confirmed                                             |
+| D-008 | Destructive action confirmation using `pending_actions`                                                             | Confirmed                                             |
+| D-009 | SWR for client data fetching                                                                                        | Selected in original SRS                              |
+| D-010 | Gemini via Google AI Studio                                                                                         | Confirmed                                             |
+| D-011 | Multiple Gemini models                                                                                              | Confirmed                                             |
+| D-012 | Automatic model selection                                                                                           | Confirmed                                             |
+| D-013 | Automatic Gemini fallback                                                                                           | Confirmed                                             |
+| D-014 | Notify user when fallback occurs                                                                                    | Confirmed                                             |
+| D-015 | Avoid blind retries for mutating operations                                                                         | Confirmed                                             |
+| D-016 | No daily AI budget limit                                                                                            | Confirmed                                             |
+| D-017 | Monthly AI application budget of ₹25                                                                                | Confirmed                                             |
+| D-018 | Warning at 80% usage                                                                                                | Confirmed                                             |
+| D-019 | Block AI requests at 100% budget                                                                                    | Confirmed                                             |
+| D-020 | Classic Mode continues after AI budget exhaustion                                                                   | Confirmed                                             |
+| D-021 | Monthly automatic budget reset                                                                                      | Confirmed                                             |
+| D-022 | Basic AI usage history                                                                                              | Confirmed                                             |
+| D-023 | Retain usage history until manually deleted                                                                         | Confirmed                                             |
+| D-024 | Individual usage record deletion                                                                                    | Confirmed                                             |
+| D-025 | Delete-all usage history with confirmation                                                                          | Confirmed                                             |
+| D-026 | English UI                                                                                                          | Confirmed                                             |
+| D-027 | Adaptive agent response language                                                                                    | Confirmed                                             |
+| D-028 | Light and Dark themes                                                                                               | Confirmed                                             |
+| D-029 | Follow operating-system theme by default                                                                            | Confirmed                                             |
+| D-030 | Task-focused dashboard                                                                                              | Recommended                                           |
+| D-031 | Automatic voice playback                                                                                            | Confirmed                                             |
+| D-032 | Manual voice Play control                                                                                           | Confirmed                                             |
+| D-033 | Push-to-Talk and Continuous Listening                                                                               | Confirmed                                             |
+| D-034 | Microphone access after explicit permission                                                                         | Confirmed                                             |
+| D-035 | Manual transcript review                                                                                            | Confirmed                                             |
+| D-036 | Optional automatic voice sending, default OFF                                                                       | Confirmed                                             |
+| D-037 | Best available language/accent voice matching                                                                       | Confirmed as a preference, subject to browser support |
+| D-038 | Conversation retention until manual deletion                                                                        | Confirmed                                             |
+| D-039 | Selective long-term memory                                                                                          | Recommended, not finalized                            |
+| D-040 | Manual theme override (`System` / `Light` / `Dark`; `FR-EXT-007`)                                                   | Confirmed                                             |
+| D-041 | Exact Gemini model identifiers                                                                                      | Pending Phase 2 technical validation                  |
+| D-042 | History summarization                                                                                               | Optional, not required for initial release            |
+| D-043 | Final long-term memory creation and retention policy                                                                | Pending                                               |
+| D-044 | Exact AI usage cost estimation and provider billing validation                                                      | Pending technical validation                          |
+| D-045 | Phase 1B organization (`FR-EXT-001`): Projects + Tags; no separate Categories                                       | Confirmed                                             |
+| D-046 | Phase 1B subtasks (`FR-EXT-002`): Flat checklist (1 nesting level); auto-complete parent when all subtasks complete | Confirmed                                             |
+| D-047 | Phase 1B Home view (`FR-EXT-003`): Show today's due tasks; keep undated tasks in a separate section                 | Confirmed                                             |
+| D-048 | Phase 1B bulk deletion (`FR-EXT-004`): Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6         | Confirmed                                             |
+| D-049 | Phase 1B trash retention (`FR-EXT-005`): 30-day soft-delete retention policy                                        | Confirmed                                             |
+| D-050 | Phase 1B recurrence (`FR-EXT-006`): Generate next occurrence when current task is completed                         | Confirmed                                             |
+| D-051 | Phase 1B view (`FR-EXT-007`): Calendar view selected; Kanban excluded                                               | Confirmed                                             |
 
 ### Phase 1B Decision Records (Product Owner Approved — 2026-12-16)
 
-| ID | Requirement | Decision | Rationale | Approval |
-|---|---|---|---|---|
-| `D-040` | `FR-EXT-007` (Dark mode) | Confirm manual theme override (`System` / `Light` / `Dark`) | Verified existing Phase 1 implementation in `src/app/layout.tsx`, `src/components/ui/ThemeProvider.tsx`, `src/components/tasks/SettingsView.tsx`, and `src/app/globals.css` (all 4 sky periods + reduced-motion). Reuse without rebuilding. | Product Owner Approved |
-| `D-045` | `FR-EXT-001` | Projects (1:N) + Tags (M:N); no separate Categories table | Covers structured grouping and cross-cutting labels cleanly without redundant dropdowns or mobile clutter at `360px`. | Product Owner Approved |
-| `D-046` | `FR-EXT-002` | Flat checklist (`depth = 1`); automatically complete parent when all subtasks are complete | Prevents recursive query/stats complexity while automatically reflecting completed checklist work on the parent task. | Product Owner Approved |
-| `D-047` | `FR-EXT-003` | Home view shows today's due tasks and keeps undated tasks in a separate section | Resolves `TD-UI-001` so "Today's Tasks" reflects `APP_TIMEZONE` today boundaries while keeping quick-added undated tasks immediately accessible. | Product Owner Approved |
-| `D-048` | `FR-EXT-004`, `FR-SAFE-001` | Bulk Move-to-Trash only in Phase 1B; permanent bulk deletion deferred to Phase 6 | Enforces `FR-SAFE-001` without bypassing Phase 6 `pending_actions` confirmation infrastructure; all Phase 1B bulk deletes remain reversible via Trash. | Product Owner Approved |
-| `D-049` | `FR-EXT-005` | 30-day Trash retention | Balances accidental-deletion recovery with bounded database storage without needing external background cron in v1. | Product Owner Approved |
-| `D-050` | `FR-EXT-006` | Generate next occurrence when current task is completed (next-on-complete) | Avoids background scheduler dependencies and future-row table bloat while preventing duplicates via atomic completion + DB unique constraints. | Product Owner Approved |
-| `D-051` | `FR-EXT-007` | Calendar view selected; do not implement Kanban | Aligns directly with Planora's due-date/timezone architecture (`FR-EXT-003`, `FR-EXT-006`) without requiring `board_status` workflow columns. | Product Owner Approved |
+| ID      | Requirement                 | Decision                                                                                   | Rationale                                                                                                                                                                                                                                   | Approval               |
+| ------- | --------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `D-040` | `FR-EXT-007` (Dark mode)    | Confirm manual theme override (`System` / `Light` / `Dark`)                                | Verified existing Phase 1 implementation in `src/app/layout.tsx`, `src/components/ui/ThemeProvider.tsx`, `src/components/tasks/SettingsView.tsx`, and `src/app/globals.css` (all 4 sky periods + reduced-motion). Reuse without rebuilding. | Product Owner Approved |
+| `D-045` | `FR-EXT-001`                | Projects (1:N) + Tags (M:N); no separate Categories table                                  | Covers structured grouping and cross-cutting labels cleanly without redundant dropdowns or mobile clutter at `360px`.                                                                                                                       | Product Owner Approved |
+| `D-046` | `FR-EXT-002`                | Flat checklist (`depth = 1`); automatically complete parent when all subtasks are complete | Prevents recursive query/stats complexity while automatically reflecting completed checklist work on the parent task.                                                                                                                       | Product Owner Approved |
+| `D-047` | `FR-EXT-003`                | Home view shows today's due tasks and keeps undated tasks in a separate section            | Resolves `TD-UI-001` so "Today's Tasks" reflects `APP_TIMEZONE` today boundaries while keeping quick-added undated tasks immediately accessible.                                                                                            | Product Owner Approved |
+| `D-048` | `FR-EXT-004`, `FR-SAFE-001` | Bulk Move-to-Trash only in Phase 1B; permanent bulk deletion deferred to Phase 6           | Enforces `FR-SAFE-001` without bypassing Phase 6 `pending_actions` confirmation infrastructure; all Phase 1B bulk deletes remain reversible via Trash.                                                                                      | Product Owner Approved |
+| `D-049` | `FR-EXT-005`                | 30-day Trash retention                                                                     | Balances accidental-deletion recovery with bounded database storage without needing external background cron in v1.                                                                                                                         | Product Owner Approved |
+| `D-050` | `FR-EXT-006`                | Generate next occurrence when current task is completed (next-on-complete)                 | Avoids background scheduler dependencies and future-row table bloat while preventing duplicates via atomic completion + DB unique constraints.                                                                                              | Product Owner Approved |
+| `D-051` | `FR-EXT-007`                | Calendar view selected; do not implement Kanban                                            | Aligns directly with Planora's due-date/timezone architecture (`FR-EXT-003`, `FR-EXT-006`) without requiring `board_status` workflow columns.                                                                                               | Product Owner Approved |
 
 ### Phase 1B Provisional V1 Implementation Defaults (Lean V1 — 2026-12-16)
 
-*(Recorded to unblock V1 implementation without inventing product behavior; distinct from Confirmed core decisions above. Advanced refinements remain deferred to future iterations.)*
+_(Recorded to unblock V1 implementation without inventing product behavior; distinct from Confirmed core decisions above. Advanced refinements remain deferred to future iterations.)_
 
-| Default ID | `FR-EXT` | Provisional V1 Default | Status |
-|---|---|---|---|
-| `PO-1B-EDGE-01` | `FR-EXT-006` | Missed recurring occurrence advances next due date from `max(dueDate, now)`. | Provisional V1 Default (Preserved) |
-| `PO-1B-EDGE-02` | `FR-EXT-006`, `FR-EXT-005` | Moving a recurring task to Trash prompts `"This occurrence"` (default, pauses series until restored/skipped) vs. `"Stop series"`. | Provisional V1 Default (Preserved) |
-| `PO-1B-EDGE-03` | `FR-EXT-006` | Editing a recurring task prompts `"This occurrence"` vs. `"Future series"`. | Provisional V1 Default (Preserved) |
-| `PO-1B-EDGE-04` | `FR-EXT-006`, `FR-EXT-002` | Clone recurring task subtasks into the next spawned occurrence, initially unchecked. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-05` | `FR-EXT-002`, `D-046` | Allow parent completion independently of incomplete subtasks; reopening a completed subtask does NOT automatically reopen the parent. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-06` | `FR-EXT-007`, `FR-EXT-003` | Calendar supports Month and Week views with a simple mobile Agenda view (no drag-and-drop); show Overdue tasks in a separate section on Today. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-07` | `FR-EXT-001`–`004` | Initial V1 limits: `100` tasks per bulk operation, `20` tags per task, `50` subtasks per task, `14`-day Upcoming horizon. | Provisional V1 Default (PO Approved 2026-12-16) |
-| `PO-1B-EDGE-08` | `NFR-MAINT-002` | Avoid adding `@vitest/coverage-v8`; verify `>= 80%` service coverage using Node `v24.19.0` built-in `NODE_V8_COVERAGE` with Vitest and service unit-test branch inspection. | Provisional V1 Default (PO Approved 2026-12-16) |
+| Default ID      | `FR-EXT`                   | Provisional V1 Default                                                                                                                                                      | Status                                                    |
+| --------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `PO-1B-EDGE-01` | `FR-EXT-006`               | Missed recurring occurrence advances next due date from `max(dueDate, now)`.                                                                                                | Provisional V1 Default (Preserved)                        |
+| `PO-1B-EDGE-02` | `FR-EXT-006`, `FR-EXT-005` | Moving a recurring task to Trash prompts `"This occurrence"` (default, keeps series active and advances future occurrences per `PO-1B-07-08-DEC-06`) vs. `"Stop series"`.   | Superseded / Refined by `PO-1B-07-08-DEC-06` (2026-12-17) |
+| `PO-1B-EDGE-03` | `FR-EXT-006`               | Editing a recurring task prompts `"This occurrence"` vs. `"Future series"`.                                                                                                 | Provisional V1 Default (Preserved)                        |
+| `PO-1B-EDGE-04` | `FR-EXT-006`, `FR-EXT-002` | Clone recurring task subtasks into the next spawned occurrence, initially unchecked.                                                                                        | Provisional V1 Default (PO Approved 2026-12-16)           |
+| `PO-1B-EDGE-05` | `FR-EXT-002`, `D-046`      | Allow parent completion independently of incomplete subtasks; reopening a completed subtask does NOT automatically reopen the parent.                                       | Provisional V1 Default (PO Approved 2026-12-16)           |
+| `PO-1B-EDGE-06` | `FR-EXT-007`, `FR-EXT-003` | Calendar supports Month and Week views with a simple mobile Agenda view (no drag-and-drop); show Overdue tasks in a separate section on Today.                              | Provisional V1 Default (PO Approved 2026-12-16)           |
+| `PO-1B-EDGE-07` | `FR-EXT-001`–`004`         | Initial V1 limits: `100` tasks per bulk operation, `20` tags per task, `50` subtasks per task, `14`-day Upcoming horizon.                                                   | Provisional V1 Default (PO Approved 2026-12-16)           |
+| `PO-1B-EDGE-08` | `NFR-MAINT-002`            | Avoid adding `@vitest/coverage-v8`; verify `>= 80%` service coverage using Node `v24.19.0` built-in `NODE_V8_COVERAGE` with Vitest and service unit-test branch inspection. | Superseded by `PO-1B-COV-01` (2026-12-17)                 |
+
+### Phase 1B Approved Work-Package Product Decisions (2026-12-17)
+
+| Decision ID          | Requirement / WP                                      | Approved Product Owner Decision                                                                                                                                                                                                                                                                                                                                                                                                                            | Status                 |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `PO-1B-05-01`        | `FR-EXT-003` (`WP-1B-05`)                             | Completed tasks due today remain visible at the bottom of Today's Tasks (pending before completed).                                                                                                                                                                                                                                                                                                                                                        | Product Owner Approved |
+| `PO-1B-05-02`        | `FR-EXT-003` (`WP-1B-05`)                             | Completed Upcoming tasks are hidden by default with a `"Show completed"` toggle bounded strictly to the fixed 14-day window.                                                                                                                                                                                                                                                                                                                               | Product Owner Approved |
+| `PO-1B-06-01`        | `FR-EXT-004` (`WP-1B-06`)                             | Bulk selection is scoped strictly to the active visible task list; switching views clears selection; filter/refresh changes prune unavailable IDs; Select All caps at `100` visible tasks.                                                                                                                                                                                                                                                                 | Product Owner Approved |
+| `PO-1B-06-02`        | `FR-EXT-004`, `FR-EXT-005` (`WP-1B-06`)               | Bulk Move-to-Trash supports atomic 1-click Undo via `POST /api/tasks/bulk-restore`; individual Trash/Restore stays unchanged; permanent bulk deletion remains prohibited.                                                                                                                                                                                                                                                                                  | Product Owner Approved |
+| `PO-1B-07-08-DEC-01` | `FR-EXT-007` (`WP-1B-08`)                             | Calendar displays only materialized task occurrences; no projected future previews and no dashed projected entries.                                                                                                                                                                                                                                                                                                                                        | Product Owner Approved |
+| `PO-1B-07-08-DEC-02` | `FR-EXT-004`, `FR-EXT-006` (`WP-1B-06`–`08`)          | Bulk Complete generates the next recurring occurrence transactionally; Bulk Trash requires an explicit scope choice for recurring tasks (`occurrence` vs `series`, never silently stopping a series); Bulk Undo restores according to the original Trash scope atomically.                                                                                                                                                                                 | Product Owner Approved |
+| `PO-1B-07-08-DEC-03` | `FR-EXT-006` (`WP-1B-07`)                             | Preserve the recurrence series' canonical local wall-clock time (`APP_TIMEZONE` with DST handling) while calculating the next valid recurrence date from `max(dueDate, now)`.                                                                                                                                                                                                                                                                              | Product Owner Approved |
+| `PO-1B-07-08-DEC-04` | `FR-EXT-006`, `FR-EXT-005` (`WP-1B-07`)               | Restore after Stop Series restores the trashed task as standalone/paused (`active = false`), never silently reactivating the recurrence rule.                                                                                                                                                                                                                                                                                                              | Product Owner Approved |
+| `PO-1B-07-08-DEC-05` | `FR-EXT-007` (`WP-1B-08`)                             | Calendar displays scheduled tasks only (no Unscheduled drawer); mobile navigation uses `grid-cols-4` arranged as `4 + 3` with `>= 44px` touch targets.                                                                                                                                                                                                                                                                                                     | Product Owner Approved |
+| `PO-1B-07-08-DEC-06` | `FR-EXT-006`, `FR-EXT-004`, `FR-EXT-005` (`WP-1B-07`) | 1. Occurrence Trash: Trash only the selected occurrence; recurrence series remains active and future occurrences continue. 2. Entire Series Trash: Stop the recurrence series and trash the applicable tasks. 3. Immediate Bulk Undo: Atomically reverse the original bulk operation, including reactivating any recurrence series stopped by that operation. 4. Later Manual Restore: Restore the task as standalone/paused; recurrence remains inactive. | Product Owner Approved |
+| `PO-1B-COV-01`       | `NFR-MAINT-002`, `AC-1B-024` (Phase 1B Exit)          | At least 80% measurable automated test coverage is mandatory for Phase 1B completion (`AC-1B-024` updated to require `>= 80%` measurable automated test coverage using the `NFR-MAINT-002` line coverage metric; `TD-TEST-002` remains open until the `>= 80%` threshold is achieved and verified with a configured Vitest coverage provider such as `@vitest/coverage-v8` upon PO dependency authorization).                                              | Product Owner Approved |
 
 ---
 
