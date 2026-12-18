@@ -156,13 +156,15 @@ Overview:
 **Goal:** persistent, isolated conversations with follow-ups.
 **Covers:** FR-CONV-001 to 007, FR-CHAT-005.
 
-- [ ] Migration: `conversations`, `messages`
-- [ ] `conversation.repository.ts`, `conversation.service.ts`
-- [ ] Endpoints: `/api/conversations`, `/api/conversations/[id]`
-- [ ] `/api/chat` loads history from the database, stores user and assistant messages (with tool parts)
-- [ ] History window (`MAX_HISTORY_MESSAGES`)
-- [ ] Sidebar: new, switch, rename, delete (with confirmation)
-- [ ] Tests: follow-up context, two conversations stay separate, other user's conversation id rejected, cascade delete
+- [x] Migration: `conversations`, `messages`
+- [x] `conversation.repository.ts`, `conversation.service.ts`
+- [x] Endpoints: `/api/conversations`, `/api/conversations/[id]`
+- [x] `/api/chat` loads history from the database, stores user and assistant messages (with tool parts)
+- [x] History window (`MAX_HISTORY_MESSAGES`)
+- [x] Sidebar: new, switch, rename, delete (with confirmation)
+- [x] Tests: follow-up context, two conversations stay separate, other user's conversation id rejected, cascade delete
+
+**Phase 5 PO Gate:** Implemented and verified via Drizzle test-first migrations (`0006_ambiguous_franklin_storm.sql`), PostgreSQL integration tests (`tests/integration/conversations-api.test.ts`), unit tests (`tests/unit/conversation.service.test.ts`), DOM/component tests (`tests/ui/ConversationSidebar.test.tsx`), `eslint .`, `tsc --noEmit`, `npm run test:coverage` (`47/47` files, `208/208` tests, `87.65%` line coverage), and `next build`. **Blocked / Not Verified:** live Chrome DevTools browser pass timed out waiting for remote debugging approval (`list_pages` 60s timeout), and live Gemini generation remains fail-closed under `D-041` (`VERIFIED_FREE_TIER_MODELS = []`). Pending formal Product Owner review before Phase 6.
 
 **Done when:** "add task call mom" then "make it high priority" works in one conversation; reload keeps history; a second conversation has no knowledge of the first.
 

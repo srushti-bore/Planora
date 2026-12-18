@@ -43,6 +43,13 @@
       "when": 1797580942431,
       "tag": "0005_silly_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797601945705,
+      "tag": "0006_ambiguous_franklin_storm",
+      "breakpoints": true
     }
   ]
 }

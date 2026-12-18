@@ -1,18 +1,37 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
-import { DefaultChatTransport, getToolName, isToolUIPart } from 'ai';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { DefaultChatTransport, isToolUIPart } from 'ai';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import useSWR from 'swr';
 import { Button } from '@/components/ui/Button';
-import {
-  MUTATING_TASK_TOOL_NAMES,
-  parseToolOutputEnvelope,
-  type BudgetWarningNotificationDto,
-  type ModelFallbackNotificationDto,
-  type PlanoraChatUIMessage,
+import type {
+  BudgetWarningNotificationDto,
+  ModelFallbackNotificationDto,
+  PlanoraChatUIMessage,
 } from '@/validation/chat.schema';
+import type { ConversationDto } from '@/validation/conversation.schema';
 import type { UsageHistoryResponseDto } from '@/validation/usage.schema';
+import { ConversationSidebar } from './ConversationSidebar';
+import {
+  ACTIVE_CONVERSATION_STORAGE_KEY,
+  CONVERSATIONS_URL,
+  createConversation,
+  deleteConversation,
+  fetchConversationDetail,
+  fetchConversations,
+  hasNewSuccessfulMutatingTool,
+  renameConversation,
+  toPlanoraChatUIMessages,
+} from './conversation-client';
 import { ToolCallCard } from './ToolCallCard';
 import { USAGE_URL, fetchUsageHistory, parseChatClientError } from './usage-client';
 
@@ -27,12 +46,41 @@ const STARTER_PROMPTS = [
   'आज के बचे हुए काम दिखाओ',
 ];
 
+function persistActiveConversationId(id: string | null) {
+  try {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    if (id) {
+      window.localStorage.setItem(ACTIVE_CONVERSATION_STORAGE_KEY, id);
+    } else {
+      window.localStorage.removeItem(ACTIVE_CONVERSATION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or sandbox restrictions
+  }
+}
+
 export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const [fallbackNotice, setFallbackNotice] = useState<ModelFallbackNotificationDto | null>(null);
   const [streamBudgetWarning, setStreamBudgetWarning] =
     useState<BudgetWarningNotificationDto | null>(null);
+
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [conversationError, setConversationError] = useState<string | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const hasInitializedRef = useRef(false);
   const seenMutatingToolCallIdsRef = useRef<Set<string>>(new Set());
+  const loadConversationRef = useRef<((id: string) => Promise<void>) | null>(null);
+
+  const updateActiveConversation = useCallback((id: string | null) => {
+    activeConversationIdRef.current = id;
+    setActiveConversationId(id);
+    persistActiveConversationId(id);
+  }, []);
 
   const { data: usageData, mutate: mutateUsage } = useSWR<UsageHistoryResponseDto>(
     USAGE_URL,
@@ -40,11 +88,41 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
   );
 
   const transport = useMemo(
-    () => new DefaultChatTransport<PlanoraChatUIMessage>({ api: '/api/chat' }),
-    [],
+    () =>
+      new DefaultChatTransport<PlanoraChatUIMessage>({
+        api: '/api/chat',
+        body: activeConversationId ? { conversationId: activeConversationId } : {},
+      }),
+    [activeConversationId],
   );
 
-  const { messages, status, error, sendMessage, stop, regenerate, clearError } =
+  const {
+    data: conversations = [],
+    isLoading: isConversationsLoading,
+    mutate: mutateConversations,
+  } = useSWR<ConversationDto[]>(CONVERSATIONS_URL, fetchConversations, {
+    onSuccess: (items) => {
+      if (hasInitializedRef.current || items.length === 0) {
+        return;
+      }
+      hasInitializedRef.current = true;
+      let storedId: string | null = null;
+      try {
+        storedId =
+          typeof window !== 'undefined'
+            ? window.localStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY)
+            : null;
+      } catch {
+        storedId = null;
+      }
+      const target = (storedId ? items.find((c) => c.id === storedId) : undefined) ?? items[0];
+      if (target) {
+        void loadConversationRef.current?.(target.id);
+      }
+    },
+  });
+
+  const { messages, status, error, sendMessage, setMessages, stop, regenerate, clearError } =
     useChat<PlanoraChatUIMessage>({
       transport,
       onData: (dataPart) => {
@@ -56,67 +134,102 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
       },
       onFinish: ({ message }) => {
         void mutateUsage();
-        if (!onMutatingToolSuccess) {
-          return;
-        }
-        let hasNewMutation = false;
-        for (const part of message.parts) {
-          if (!isToolUIPart(part) || part.state !== 'output-available') {
-            continue;
-          }
-          if (seenMutatingToolCallIdsRef.current.has(part.toolCallId)) {
-            continue;
-          }
-          const toolName = getToolName(part);
-          if (!MUTATING_TASK_TOOL_NAMES.has(toolName)) {
-            continue;
-          }
-          const parsed = parseToolOutputEnvelope(part.output);
-          if (parsed?.ok) {
-            seenMutatingToolCallIdsRef.current.add(part.toolCallId);
-            hasNewMutation = true;
-          }
-        }
-        if (hasNewMutation) {
+        void mutateConversations();
+        if (
+          onMutatingToolSuccess &&
+          hasNewSuccessfulMutatingTool([message], seenMutatingToolCallIdsRef.current)
+        ) {
           void onMutatingToolSuccess();
         }
       },
       onError: () => {
         void mutateUsage();
+        void mutateConversations();
       },
     });
 
   useEffect(() => {
-    if (!onMutatingToolSuccess) {
-      return;
-    }
-    let hasNewMutation = false;
-    for (const message of messages) {
-      if (message.role !== 'assistant') {
-        continue;
-      }
-      for (const part of message.parts) {
-        if (!isToolUIPart(part) || part.state !== 'output-available') {
-          continue;
-        }
-        if (seenMutatingToolCallIdsRef.current.has(part.toolCallId)) {
-          continue;
-        }
-        const toolName = getToolName(part);
-        if (!MUTATING_TASK_TOOL_NAMES.has(toolName)) {
-          continue;
-        }
-        const parsed = parseToolOutputEnvelope(part.output);
-        if (parsed?.ok) {
-          seenMutatingToolCallIdsRef.current.add(part.toolCallId);
-          hasNewMutation = true;
-        }
-      }
-    }
-    if (hasNewMutation) {
+    if (
+      onMutatingToolSuccess &&
+      hasNewSuccessfulMutatingTool(messages, seenMutatingToolCallIdsRef.current)
+    ) {
       void onMutatingToolSuccess();
     }
   }, [messages, onMutatingToolSuccess]);
+
+  const loadConversation = useCallback(
+    async (id: string) => {
+      setConversationError(null);
+      setFallbackNotice(null);
+      clearError();
+      setIsLoadingHistory(true);
+      try {
+        const detail = await fetchConversationDetail(id);
+        const restored = toPlanoraChatUIMessages(detail.messages);
+        // Mark historical mutating tool results as already processed so loading history does not trigger duplicate task refreshes
+        const existingSeen = new Set<string>();
+        hasNewSuccessfulMutatingTool(restored, existingSeen);
+        seenMutatingToolCallIdsRef.current = existingSeen;
+        setMessages?.(restored);
+        updateActiveConversation(detail.conversation.id);
+      } catch (err) {
+        setConversationError(err instanceof Error ? err.message : 'Unable to load conversation.');
+        updateActiveConversation(null);
+      } finally {
+        setIsLoadingHistory(false);
+      }
+    },
+    [clearError, setMessages, updateActiveConversation],
+  );
+
+  useEffect(() => {
+    loadConversationRef.current = loadConversation;
+  }, [loadConversation]);
+
+  async function handleCreateConversation() {
+    setConversationError(null);
+    setFallbackNotice(null);
+    clearError();
+    try {
+      const created = await createConversation();
+      seenMutatingToolCallIdsRef.current = new Set();
+      setMessages?.([]);
+      if (created) {
+        updateActiveConversation(created.id);
+      } else {
+        updateActiveConversation(null);
+      }
+      await mutateConversations();
+    } catch (err) {
+      setConversationError(
+        err instanceof Error ? err.message : 'Unable to start a new conversation.',
+      );
+    }
+  }
+
+  async function handleSelectConversation(id: string) {
+    await loadConversation(id);
+  }
+
+  async function handleRenameConversation(id: string, title: string) {
+    await renameConversation(id, title);
+    await mutateConversations();
+  }
+
+  async function handleDeleteConversation(id: string) {
+    await deleteConversation(id);
+    const updatedList = await mutateConversations();
+    if (activeConversationIdRef.current === id) {
+      seenMutatingToolCallIdsRef.current = new Set();
+      const next = (updatedList ?? []).find((c) => c.id !== id) ?? null;
+      if (next) {
+        await loadConversation(next.id);
+      } else {
+        setMessages?.([]);
+        updateActiveConversation(null);
+      }
+    }
+  }
 
   const parsedError = parseChatClientError(error);
   const isStreaming = status === 'submitted' || status === 'streaming';
@@ -127,13 +240,34 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
 
   async function submitPrompt(promptText: string) {
     const trimmed = promptText.trim();
-    if (!trimmed || isStreaming || isBudgetBlocked) {
+    if (!trimmed || isStreaming || isBudgetBlocked || isLoadingHistory) {
       return;
     }
+    setConversationError(null);
     setFallbackNotice(null);
     clearError();
+
+    let targetConversationId = activeConversationIdRef.current;
+    if (!targetConversationId) {
+      try {
+        const created = await createConversation();
+        if (created?.id) {
+          targetConversationId = created.id;
+          updateActiveConversation(created.id);
+          void mutateConversations();
+        }
+      } catch (err) {
+        setConversationError(err instanceof Error ? err.message : 'Unable to create conversation.');
+        return;
+      }
+    }
+
     setDraft('');
-    await sendMessage({ text: trimmed });
+    if (targetConversationId) {
+      await sendMessage({ text: trimmed }, { body: { conversationId: targetConversationId } });
+    } else {
+      await sendMessage({ text: trimmed });
+    }
   }
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
@@ -148,13 +282,17 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
     }
   }
 
+  const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
+
   const statusText = isBudgetBlocked
     ? 'Budget Blocked'
-    : isStreaming
-      ? 'Thinking...'
-      : status === 'error'
-        ? 'Unavailable'
-        : 'Ready';
+    : isLoadingHistory
+      ? 'Loading...'
+      : isStreaming
+        ? 'Thinking...'
+        : status === 'error'
+          ? 'Unavailable'
+          : 'Ready';
 
   return (
     <section
@@ -166,11 +304,13 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
           <h2 id="chat-panel-heading" className="text-base font-semibold text-[var(--text-color)]">
             AI Assistant
           </h2>
-          <p className="text-xs text-[var(--muted-color)]">
-            English, Hinglish &amp; Hindi task management
+          <p className="truncate text-xs text-[var(--muted-color)]">
+            {activeConversation?.title
+              ? activeConversation.title
+              : 'English, Hinglish & Hindi task management'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {summary ? (
             <span
               className="rounded-[var(--radius-pill)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--muted-color)]"
@@ -182,6 +322,51 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
           <span className="text-xs font-medium text-[var(--muted-color)]">{statusText}</span>
         </div>
       </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={sidebarOpen}
+          onClick={() => setSidebarOpen((open) => !open)}
+        >
+          {sidebarOpen ? 'Hide history' : `History (${conversations.length})`}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={isStreaming || isLoadingHistory}
+          onClick={() => void handleCreateConversation()}
+        >
+          + New chat
+        </Button>
+      </div>
+
+      {sidebarOpen ? (
+        <ConversationSidebar
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          isLoading={isConversationsLoading}
+          isBusy={isStreaming || isLoadingHistory}
+          errorMessage={conversationError}
+          onSelectConversation={handleSelectConversation}
+          onCreateConversation={handleCreateConversation}
+          onRenameConversation={handleRenameConversation}
+          onDeleteConversation={handleDeleteConversation}
+          onClose={() => setSidebarOpen(false)}
+        />
+      ) : null}
+
+      {!sidebarOpen && conversationError ? (
+        <div
+          role="alert"
+          className="mt-3 rounded-[var(--radius-md)] border border-[var(--overdue-border)] bg-[var(--overdue-bg)] px-3 py-2 text-xs text-[var(--overdue-fg)]"
+        >
+          {conversationError}
+        </div>
+      ) : null}
 
       {fallbackNotice ? (
         <div
@@ -260,7 +445,7 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
                 <button
                   key={starter}
                   type="button"
-                  disabled={isStreaming || isBudgetBlocked}
+                  disabled={isStreaming || isBudgetBlocked || isLoadingHistory}
                   onClick={() => void submitPrompt(starter)}
                   className="min-h-[36px] cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-color)] bg-[var(--card-bg)] px-3 py-1 text-xs text-[var(--text-color)] transition hover:bg-[var(--page-bg)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -346,7 +531,7 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
             type="submit"
             variant="primary"
             size="sm"
-            disabled={!draft.trim() || isStreaming || isBudgetBlocked}
+            disabled={!draft.trim() || isStreaming || isBudgetBlocked || isLoadingHistory}
           >
             {isStreaming ? 'Sending...' : 'Send'}
           </Button>

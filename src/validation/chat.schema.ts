@@ -109,6 +109,7 @@ export function extractMessageText(message: Pick<ChatIncomingMessage, 'parts'>):
 
 export const chatRequestSchema = z
   .object({
+    conversationId: z.string().uuid('Invalid conversation ID').optional(),
     messages: z
       .array(chatIncomingMessageSchema)
       .min(1, 'At least one message is required')

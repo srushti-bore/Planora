@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -32,6 +33,7 @@ export const usageStatusEnum = pgEnum('usage_status', [
   'FAILED',
 ]);
 export const usageSourceEnum = pgEnum('usage_source', ['PROVIDER_REPORTED', 'ESTIMATED_FALLBACK']);
+export const conversationRoleEnum = pgEnum('conversation_role', ['user', 'assistant']);
 
 export const projects = pgTable(
   'projects',
@@ -196,6 +198,32 @@ export const usageRecords = pgTable(
   ],
 );
 
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull().default('local-user'),
+    title: varchar('title', { length: 200 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('conversations_user_updated_idx').on(table.userId, table.updatedAt.desc())],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    role: conversationRoleEnum('role').notNull(),
+    parts: jsonb('parts').$type<Array<Record<string, unknown>>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('messages_conversation_created_idx').on(table.conversationId, table.createdAt)],
+);
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type TagRow = typeof tags.$inferSelect;
@@ -209,3 +237,8 @@ export type SubtaskRow = typeof taskSubtasks.$inferSelect;
 export type NewSubtaskRow = typeof taskSubtasks.$inferInsert;
 export type UsageRecordRow = typeof usageRecords.$inferSelect;
 export type NewUsageRecordRow = typeof usageRecords.$inferInsert;
+export type ConversationRow = typeof conversations.$inferSelect;
+export type NewConversationRow = typeof conversations.$inferInsert;
+export type MessageRow = typeof messages.$inferSelect;
+export type NewMessageRow = typeof messages.$inferInsert;
+export type ConversationRole = MessageRow['role'];

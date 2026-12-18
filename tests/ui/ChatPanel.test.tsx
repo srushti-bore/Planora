@@ -87,12 +87,16 @@ describe('Phase 4 ChatPanel & ToolCallCard UI tests (FR-UI-008, FR-CHAT-001..003
     expect(screen.getByText('Ask Planora to manage your tasks')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Kal shaam 6 baje milk lana add karo' }));
-    expect(sendMessage).toHaveBeenCalledWith({ text: 'Kal shaam 6 baje milk lana add karo' });
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith({ text: 'Kal shaam 6 baje milk lana add karo' });
+    });
 
     const input = screen.getByLabelText('Message AI task assistant');
     fireEvent.change(input, { target: { value: 'Show overdue tasks' } });
     fireEvent.submit(input.closest('form')!);
-    expect(sendMessage).toHaveBeenCalledWith({ text: 'Show overdue tasks' });
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith({ text: 'Show overdue tasks' });
+    });
 
     const streamingMessages: PlanoraChatUIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] },

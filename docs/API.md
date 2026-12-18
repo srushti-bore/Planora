@@ -1,8 +1,8 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02`–`WP-1B-08` (`Trash`, `Projects` & `Tags`, `Subtasks`, `Today` & `Upcoming`, `Bulk Operations`, `Recurring Tasks Engine`, `Calendar`) + **Phase 2 Planned Contracts (`WP-2A` Specification — `/api/chat`, `/api/usage`, `/api/usage/:id`, not yet implemented)**.  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02`–`WP-1B-08` (`Trash`, `Projects` & `Tags`, `Subtasks`, `Today` & `Upcoming`, `Bulk Operations`, `Recurring Tasks Engine`, `Calendar`) + Phase 2–4 (`Chat` Streaming Tools & `Usage`) + Phase 5 (`Conversations` Persistence).  
 **Base URL:** `http://localhost:3000`  
-**User Scoping:** All `/api/tasks*`, `/api/recurrences*`, `/api/trash*`, `/api/projects*`, `/api/tags*`, `/api/chat`, and `/api/usage*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
+**User Scoping:** All `/api/tasks*`, `/api/recurrences*`, `/api/trash*`, `/api/projects*`, `/api/tags*`, `/api/chat`, `/api/conversations*`, and `/api/usage*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
 ---
 
@@ -359,6 +359,7 @@ Streams a response from Google Gemini (via Google AI Studio and Vercel AI SDK) w
 - **Request Body (`chatRequestSchema`):**
   ```json
   {
+    "conversationId": "optional-uuid",
     "messages": [
       {
         "id": "msg-1",
@@ -368,6 +369,7 @@ Streams a response from Google Gemini (via Google AI Studio and Vercel AI SDK) w
     ]
   }
   ```
+  - `conversationId` (optional UUID): When supplied, `POST /api/chat` verifies ownership (`404 NOT_FOUND` if missing or owned by another user), loads persisted history bounded by `MAX_HISTORY_MESSAGES` from PostgreSQL, appends the incoming user message + auto-derives conversation title on first turn, and persists the completed assistant response parts (`text`, `step-start`, and `tool-*`/`dynamic-tool` parts) to `messages`.
   - `messages` (required): non-empty array of AI SDK UI messages (`role: 'user' | 'assistant'`), bounded server-side to the most recent `MAX_HISTORY_MESSAGES` (`30` default) and per-message text length limits.
 - **Streaming Protocol (`200 OK`):**
   - Uses Vercel AI SDK UI Message Stream (`Content-Type: text/event-stream`, `x-vercel-ai-ui-message-stream: v1`, `x-request-id: <uuid>`).
@@ -460,6 +462,45 @@ Deletes all finalized usage records owned by the current user. **Requires explic
 - **Responses:**
   - `200 OK`: `{ "deletedCount": number }`
   - `400 Bad Request` (`VALIDATION_ERROR`): missing or invalid confirmation payload
+
+---
+
+## Conversations (Phase 5 — `FR-CONV-001`–`007`, `FR-CHAT-005`)
+
+All conversation endpoints enforce `userId = getCurrentUserId()` ownership in PostgreSQL queries and return `404 NOT_FOUND` for missing or cross-user IDs.
+
+### `GET /api/conversations`
+
+Lists all conversations owned by the current user, ordered by `updatedAt DESC, createdAt DESC`.
+
+- **Response (`200 OK`):** `{ "conversations": ConversationDto[] }`
+
+### `POST /api/conversations`
+
+Creates a new conversation. Body is optional (`{ "title"?: string }`, 1–200 chars).
+
+- **Response (`201 Created`):** `{ "conversation": ConversationDto }`
+
+### `GET /api/conversations/:id`
+
+Retrieves conversation metadata and all persisted chronological messages (`text`, `step-start`, and tool call/result JSONB `parts`).
+
+- **Response (`200 OK`):** `{ "conversation": ConversationDto, "messages": ConversationMessageDto[] }`
+- **Errors:** `400 VALIDATION_ERROR` (invalid UUID), `404 NOT_FOUND`
+
+### `PATCH /api/conversations/:id`
+
+Renames a conversation (`{ "title": string }`, 1–200 trimmed chars).
+
+- **Response (`200 OK`):** `{ "conversation": ConversationDto }`
+- **Errors:** `400 VALIDATION_ERROR`, `404 NOT_FOUND`
+
+### `DELETE /api/conversations/:id`
+
+Deletes a conversation owned by the current user and cascades deletion to all child `messages`. UI enforces confirmation via `ConfirmDialog` (`FR-CONV-007`).
+
+- **Response (`204 No Content`)**
+- **Errors:** `400 VALIDATION_ERROR`, `404 NOT_FOUND`
 
 ---
 
@@ -713,6 +754,7 @@ Streams a response from Google Gemini (via Google AI Studio and Vercel AI SDK) w
 - **Request Body (`chatRequestSchema`):**
   ```json
   {
+    "conversationId": "optional-uuid",
     "messages": [
       {
         "id": "msg-1",
@@ -722,6 +764,7 @@ Streams a response from Google Gemini (via Google AI Studio and Vercel AI SDK) w
     ]
   }
   ```
+  - `conversationId` (optional UUID): When supplied, `POST /api/chat` verifies ownership (`404 NOT_FOUND` if missing or owned by another user), loads persisted history bounded by `MAX_HISTORY_MESSAGES` from PostgreSQL, appends the incoming user message + auto-derives conversation title on first turn, and persists the completed assistant response parts (`text`, `step-start`, and `tool-*`/`dynamic-tool` parts) to `messages`.
   - `messages` (required): non-empty array of AI SDK UI messages (`role: 'user' | 'assistant'`), bounded server-side to the most recent `MAX_HISTORY_MESSAGES` (`30` default) and per-message text length limits.
 - **Streaming Protocol (`200 OK`):**
   - Uses Vercel AI SDK UI Message Stream (`Content-Type: text/event-stream`, `x-vercel-ai-ui-message-stream: v1`, `x-request-id: <uuid>`).
@@ -814,3 +857,42 @@ Deletes all finalized usage records owned by the current user. **Requires explic
 - **Responses:**
   - `200 OK`: `{ "deletedCount": number }`
   - `400 Bad Request` (`VALIDATION_ERROR`): missing or invalid confirmation payload
+
+---
+
+## Conversations (Phase 5 — `FR-CONV-001`–`007`, `FR-CHAT-005`)
+
+All conversation endpoints enforce `userId = getCurrentUserId()` ownership in PostgreSQL queries and return `404 NOT_FOUND` for missing or cross-user IDs.
+
+### `GET /api/conversations`
+
+Lists all conversations owned by the current user, ordered by `updatedAt DESC, createdAt DESC`.
+
+- **Response (`200 OK`):** `{ "conversations": ConversationDto[] }`
+
+### `POST /api/conversations`
+
+Creates a new conversation. Body is optional (`{ "title"?: string }`, 1–200 chars).
+
+- **Response (`201 Created`):** `{ "conversation": ConversationDto }`
+
+### `GET /api/conversations/:id`
+
+Retrieves conversation metadata and all persisted chronological messages (`text`, `step-start`, and tool call/result JSONB `parts`).
+
+- **Response (`200 OK`):** `{ "conversation": ConversationDto, "messages": ConversationMessageDto[] }`
+- **Errors:** `400 VALIDATION_ERROR` (invalid UUID), `404 NOT_FOUND`
+
+### `PATCH /api/conversations/:id`
+
+Renames a conversation (`{ "title": string }`, 1–200 trimmed chars).
+
+- **Response (`200 OK`):** `{ "conversation": ConversationDto }`
+- **Errors:** `400 VALIDATION_ERROR`, `404 NOT_FOUND`
+
+### `DELETE /api/conversations/:id`
+
+Deletes a conversation owned by the current user and cascades deletion to all child `messages`. UI enforces confirmation via `ConfirmDialog` (`FR-CONV-007`).
+
+- **Response (`204 No Content`)**
+- **Errors:** `400 VALIDATION_ERROR`, `404 NOT_FOUND`

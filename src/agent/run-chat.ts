@@ -34,13 +34,16 @@ import { buildTaskTools, MUTATING_AGENT_TOOL_NAMES, type TaskToolSet } from '@/a
 import { getEnv, type AppEnv } from '@/lib/env';
 import { ModelUnavailableError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { conversationService } from '@/services/conversation.service';
 import { usageService, type ReportedTokenUsage } from '@/services/usage.service';
 import {
   applyChatHistoryWindow,
   clampMaxOutputTokens,
   extractLatestUserPromptText,
+  type ChatIncomingMessage,
   type ChatRequestInput,
 } from '@/validation/chat.schema';
+import { extractPersistableMessageParts } from '@/validation/conversation.schema';
 
 export interface RunChatParams {
   input: ChatRequestInput;
@@ -123,13 +126,33 @@ function toReportedUsage(usage: LanguageModelUsage | undefined): ReportedTokenUs
 export async function runChat(params: RunChatParams): Promise<Response> {
   const env = params.envOverride ?? getEnv();
   const now = params.now ?? new Date();
-  const windowedMessages = applyChatHistoryWindow(params.input.messages, env.MAX_HISTORY_MESSAGES);
-  const promptText = extractLatestUserPromptText(windowedMessages);
+  const conversationId = params.input.conversationId;
   const maxOutputTokens = clampMaxOutputTokens(env.MAX_OUTPUT_TOKENS);
   const maxSteps =
     Number.isFinite(env.MAX_AGENT_STEPS) && env.MAX_AGENT_STEPS >= 1
       ? Math.floor(env.MAX_AGENT_STEPS)
       : 1;
+
+  let persistedHistoryMessages: ChatIncomingMessage[] | null = null;
+  if (conversationId) {
+    const contextWindow = await conversationService.loadContextWindow(
+      params.userId,
+      conversationId,
+      env.MAX_HISTORY_MESSAGES,
+    );
+    persistedHistoryMessages = contextWindow.messages.map((msg) => ({
+      id: msg.id,
+      role: msg.role,
+      parts: msg.parts,
+    }));
+  }
+
+  const latestUserMessage = params.input.messages[params.input.messages.length - 1]!;
+  const rawMessagesForWindow: ChatIncomingMessage[] = persistedHistoryMessages
+    ? [...persistedHistoryMessages, latestUserMessage]
+    : params.input.messages;
+  const windowedMessages = applyChatHistoryWindow(rawMessagesForWindow, env.MAX_HISTORY_MESSAGES);
+  const promptText = extractLatestUserPromptText(windowedMessages);
 
   const complexity = selectModelRoleForComplexity({
     promptText,
@@ -208,6 +231,7 @@ export async function runChat(params: RunChatParams): Promise<Response> {
 
   const context = createAgentContext({
     userId: params.userId,
+    conversationId,
     now,
     timeZone: env.APP_TIMEZONE,
   });
@@ -277,6 +301,21 @@ export async function runChat(params: RunChatParams): Promise<Response> {
     fallbackUsed,
   } = primedExecution;
 
+  if (conversationId) {
+    const persistableUserParts = extractPersistableMessageParts(latestUserMessage.parts);
+    await conversationService.appendMessage({
+      userId: params.userId,
+      conversationId,
+      role: 'user',
+      parts:
+        persistableUserParts.length > 0
+          ? persistableUserParts
+          : [{ type: 'text', text: promptText }],
+      autoTitleFromPrompt: promptText,
+      createdAt: now,
+    });
+  }
+
   let accumulatedText = '';
   for (const part of prefetchedParts) {
     if (part.type === 'text-delta') {
@@ -339,6 +378,9 @@ export async function runChat(params: RunChatParams): Promise<Response> {
   });
 
   const uiStream = createUIMessageStream<PlanoraChatUIMessage>({
+    originalMessages: conversationId
+      ? (windowedMessages as unknown as PlanoraChatUIMessage[])
+      : undefined,
     onError: (err) => {
       if (params.abortSignal?.aborted) {
         streamAborted = true;
@@ -351,6 +393,36 @@ export async function runChat(params: RunChatParams): Promise<Response> {
         error: err instanceof Error ? sanitizeProviderErrorMessage(err.message) : 'unknown_error',
       });
       return formatStreamErrorMessage(err);
+    },
+    onEnd: async ({ responseMessage }) => {
+      if (!conversationId) {
+        return;
+      }
+      const rawParts = Array.isArray(responseMessage?.parts)
+        ? (responseMessage.parts as unknown as Array<Record<string, unknown>>)
+        : [];
+      const persistableParts = extractPersistableMessageParts(rawParts);
+      if (persistableParts.length === 0) {
+        return;
+      }
+      try {
+        await conversationService.appendMessage({
+          userId: params.userId,
+          conversationId,
+          role: 'assistant',
+          parts: persistableParts,
+          createdAt: new Date(),
+        });
+      } catch (persistErr) {
+        logger.error('conversation_assistant_persist_failed', {
+          requestId: params.requestId,
+          conversationId,
+          error:
+            persistErr instanceof Error
+              ? sanitizeProviderErrorMessage(persistErr.message)
+              : 'unknown_error',
+        });
+      }
     },
     execute: async ({ writer }) => {
       if (fallbackNotification) {
