@@ -7,6 +7,8 @@ import { buildGetPendingTasksTool } from '@/agent/tools/get-pending-tasks';
 import { buildGetTaskByIdTool } from '@/agent/tools/get-task-by-id';
 import { buildUpdateTaskTool } from '@/agent/tools/update-task';
 
+import { MUTATING_TASK_TOOL_NAMES } from '@/validation/chat.schema';
+
 export const AGENT_TOOL_NAMES = [
   'createTask',
   'getAllTasks',
@@ -19,11 +21,7 @@ export const AGENT_TOOL_NAMES = [
 
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
 
-export const MUTATING_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
-  'createTask',
-  'updateTask',
-  'completeTask',
-]);
+export const MUTATING_AGENT_TOOL_NAMES: ReadonlySet<string> = MUTATING_TASK_TOOL_NAMES;
 
 /**
  * Builds the seven validated SRS §4.4 task tools bound to the server-resolved AgentContext.

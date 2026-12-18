@@ -138,12 +138,14 @@ Overview:
 **Goal:** manage tasks by chatting in the real UI.
 **Covers:** FR-UI-008, FR-CHAT-001 to 003, 006, FR-AGENT-009.
 
-- [ ] Split layout: TasksPanel + ChatPanel (tabs on mobile)
-- [ ] `useChat` integration: streaming text, stop button, retry on error
-- [ ] ToolCallCard for each tool call (name, arguments, status, result summary)
-- [ ] Auto-refresh of the tasks panel after a successful mutating tool call
-- [ ] Hinglish check: test prompts in English and Hinglish
-- [ ] Component tests for message and tool-call rendering
+- [x] Split layout: TasksPanel + ChatPanel (tabs on mobile)
+- [x] `useChat` integration: streaming text, stop button, retry on error
+- [x] ToolCallCard for each tool call (name, arguments, status, result summary)
+- [x] Auto-refresh of the tasks panel after a successful mutating tool call
+- [x] Hinglish check: test prompts in English and Hinglish
+- [x] Component tests for message and tool-call rendering
+
+**Phase 4 PO Gate:** PO **ACCEPTED WITH OPEN ITEMS** (`2026-12-18`, [PLANORA_PHASE4_PO_ACCEPTANCE.md](acceptance/PLANORA_PHASE4_PO_ACCEPTANCE.md)). Verified offline/UI/build/browser (`tests/ui/ChatPanel.test.tsx`, `tests/ui/PlanoraWorkspace.test.tsx`, `tests/agent/run-chat.test.ts`, live Chrome DevTools audit across `360px`–`1440px` Light/Dark); live Gemini generation and real multilingual model output remain fail-closed / unverified while `D-041` (`VERIFIED_FREE_TIER_MODELS = []`) is open (`FIND-4-01`–`4-06`). Phase 5 formally authorized.
 
 **Done when:** typing "kal 5 baje milk lana add kar" in chat shows a tool card and the new task appears in the left panel without a manual refresh; errors show friendly messages.
 

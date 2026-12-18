@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createUIMessageStream, createUIMessageStreamResponse } from 'ai';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanoraWorkspace } from '@/components/tasks/PlanoraWorkspace';
@@ -375,6 +376,55 @@ describe('PlanoraWorkspace UI flows', () => {
         trashedTasks = trashedTasks.filter((t) => t.id !== id);
         return new Response(null, { status: 204 });
       }
+      if (url === '/api/usage' && method === 'GET') {
+        return jsonResp({
+          summary: {
+            timeZone: 'Asia/Kolkata',
+            monthKey: '2026-12',
+            resetsAt: '2026-12-31T18:30:00.000Z',
+            budgetInr: 25,
+            warningThresholdInr: 20,
+            warningThresholdPct: 80,
+            spentInr: 0.25,
+            remainingInr: 24.75,
+            percentUsed: 1,
+            status: 'OK',
+            disclaimer: 'Estimated usage only.',
+          },
+          records: [],
+        });
+      }
+      if (url === '/api/chat' && method === 'POST') {
+        const createdByAgent = makeTask('aaaaaaaa-aaaa-4aaa-8aaa-000000000999', 'Milk lana', {
+          dueDate: '2026-12-17T11:30:00.000Z',
+        });
+        activeTasks = [createdByAgent, ...activeTasks];
+        const uiStream = createUIMessageStream({
+          execute: ({ writer }) => {
+            writer.write({ type: 'start', messageId: 'msg-agent-1' });
+            writer.write({
+              type: 'tool-input-available',
+              toolCallId: 'tc-workspace-1',
+              toolName: 'createTask',
+              input: { title: 'Milk lana', dueDate: '2026-12-17T11:30:00.000Z' },
+            });
+            writer.write({
+              type: 'tool-output-available',
+              toolCallId: 'tc-workspace-1',
+              output: { ok: true, data: { task: createdByAgent } },
+            });
+            writer.write({ type: 'text-start', id: 'txt-agent-1' });
+            writer.write({
+              type: 'text-delta',
+              id: 'txt-agent-1',
+              delta: 'Milk lana kal shaam 5 baje ke liye add kar diya hai.',
+            });
+            writer.write({ type: 'text-end', id: 'txt-agent-1' });
+            writer.write({ type: 'finish' });
+          },
+        });
+        return createUIMessageStreamResponse({ stream: uiStream });
+      }
       return jsonResp({});
     });
 
@@ -650,5 +700,35 @@ describe('PlanoraWorkspace UI flows', () => {
       );
       expect(calendarRequests.length).toBeGreaterThan(0);
     });
+  });
+
+  it('renders Phase 4 Tasks + Chat split panels, mobile switcher tabs, and auto-refreshes Tasks after mutating agent tool call', async () => {
+    renderWorkspace('evening');
+    expect(await screen.findByText('Today task')).toBeInTheDocument();
+    expect(screen.getByTestId('tasks-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-panel-column')).toBeInTheDocument();
+    expect(screen.getByText('AI Assistant')).toBeInTheDocument();
+
+    // Mobile tab switcher switches active classes between Tasks and AI Chat tabs
+    const chatTab = screen.getByRole('tab', { name: 'AI Chat' });
+    const tasksTab = screen.getByRole('tab', { name: 'Tasks' });
+    expect(tasksTab).toHaveAttribute('aria-selected', 'true');
+    expect(chatTab).toHaveAttribute('aria-selected', 'false');
+    fireEvent.click(chatTab);
+    expect(chatTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('chat-panel-column').className).toContain('block');
+
+    // Send Hinglish prompt through real DefaultChatTransport + useChat -> mutating tool auto-refreshes left TasksPanel
+    const composer = screen.getByLabelText('Message AI task assistant');
+    fireEvent.change(composer, { target: { value: 'kal 5 baje milk lana add kar' } });
+    fireEvent.submit(composer.closest('form')!);
+
+    expect(
+      await screen.findByText('Milk lana kal shaam 5 baje ke liye add kar diya hai.'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('tool-call-card-createTask')).toHaveTextContent('Done');
+
+    // Left TasksPanel automatically shows newly created "Milk lana" without manual refresh
+    expect(await screen.findByText('Milk lana')).toBeInTheDocument();
   });
 });

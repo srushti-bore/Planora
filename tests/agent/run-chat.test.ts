@@ -2,11 +2,12 @@ import { APICallError } from 'ai';
 import { MockLanguageModelV4, MockProviderV4 } from 'ai/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModelRegistry } from '@/agent/model';
-import { buildPhase2SystemPrompt } from '@/agent/prompts';
+import { buildAgentSystemPrompt, buildPhase2SystemPrompt } from '@/agent/prompts';
 import { runChat } from '@/agent/run-chat';
 import { POST as chatPostRoute } from '@/app/api/chat/route';
 import { parseEnv, resetEnvCache, type AppEnv } from '@/lib/env';
 import { BudgetExceededError, ModelUnavailableError } from '@/lib/errors';
+import { taskService } from '@/services/task.service';
 import { usageService } from '@/services/usage.service';
 import { chatRequestSchema } from '@/validation/chat.schema';
 
@@ -492,5 +493,352 @@ describe('WP-2G Chat Backend Integration (mocked unit/agent suite)', () => {
     for (const call of [...warnSpy.mock.calls, ...errorSpy.mock.calls]) {
       expect(JSON.stringify(call)).not.toContain(secretKey);
     }
+  });
+
+  it('connects validated task tools to runChat, executes Hinglish multi-step tool loop, and persists totalUsage', async () => {
+    const prompt = buildAgentSystemPrompt({
+      now: new Date('2026-12-18T08:30:00.000Z'),
+      timeZone: 'Asia/Kolkata',
+    });
+    expect(prompt).toContain('English, Hinglish, or Hindi');
+
+    vi.spyOn(usageService, 'reserveBudgetForChat').mockResolvedValueOnce({
+      reservationId: 'res-tools-1',
+      reservedCostInr: 0.05,
+      summaryAtReserve: {
+        timeZone: 'Asia/Kolkata',
+        monthKey: '2026-12',
+        resetsAt: '2026-12-31T18:30:00.000Z',
+        budgetInr: 25,
+        warningThresholdInr: 20,
+        warningThresholdPct: 80,
+        spentInr: 1.0,
+        remainingInr: 24.0,
+        percentUsed: 4,
+        status: 'OK',
+        disclaimer: 'Est',
+      },
+    });
+    const finalizeSpy = vi.spyOn(usageService, 'finalizeUsageReservation').mockResolvedValueOnce({
+      record: {
+        id: 'res-tools-1',
+        userId: 'local-user',
+        requestId: 'req-tools-1',
+        modelId: 'gemini-free-fast',
+        modelRole: 'FAST',
+        status: 'COMPLETED',
+        inputTokens: 40,
+        outputTokens: 25,
+        totalTokens: 65,
+        usageSource: 'PROVIDER_REPORTED',
+        estimatedCostInr: '0.005000',
+        fallbackUsed: false,
+        createdAt: '2026-12-18T08:30:00.000Z',
+      },
+      summary: {
+        timeZone: 'Asia/Kolkata',
+        monthKey: '2026-12',
+        resetsAt: '2026-12-31T18:30:00.000Z',
+        budgetInr: 25,
+        warningThresholdInr: 20,
+        warningThresholdPct: 80,
+        spentInr: 1.005,
+        remainingInr: 23.995,
+        percentUsed: 4.02,
+        status: 'OK',
+        disclaimer: 'Est',
+      },
+    });
+
+    const createTaskSpy = vi.spyOn(taskService, 'create').mockResolvedValueOnce({
+      id: '11111111-1111-4111-8111-111111111111',
+      userId: 'local-user',
+      title: 'Milk lana',
+      description: null,
+      completed: false,
+      dueDate: '2026-12-19T11:30:00.000Z',
+      priority: 'MEDIUM',
+      projectId: null,
+      project: null,
+      tags: [],
+      subtaskSummary: { total: 0, completed: 0 },
+      recurrence: null,
+      createdAt: '2026-12-18T08:30:00.000Z',
+      updatedAt: '2026-12-18T08:30:00.000Z',
+    });
+
+    let callIndex = 0;
+    const toolModel = new MockLanguageModelV4({
+      provider: 'google.generative-ai',
+      modelId: 'gemini-free-fast',
+      doStream: async () => {
+        callIndex += 1;
+        if (callIndex === 1) {
+          return {
+            stream: new ReadableStream({
+              start(controller) {
+                controller.enqueue({ type: 'stream-start', warnings: [] });
+                controller.enqueue({
+                  type: 'tool-call',
+                  toolCallId: 'call-create-1',
+                  toolName: 'createTask',
+                  input: JSON.stringify({
+                    title: 'Milk lana',
+                    dueDate: '2026-12-19T11:30:00.000Z',
+                  }),
+                });
+                controller.enqueue({
+                  type: 'finish',
+                  finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+                  usage: {
+                    inputTokens: { total: 20, noCache: 20, cacheRead: 0, cacheWrite: 0 },
+                    outputTokens: { total: 10, text: 10, reasoning: 0 },
+                  },
+                });
+                controller.close();
+              },
+            }),
+          };
+        }
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'stream-start', warnings: [] });
+              controller.enqueue({ type: 'text-start', id: 't-reply' });
+              controller.enqueue({
+                type: 'text-delta',
+                id: 't-reply',
+                delta: 'Milk lana kal shaam 5 baje ke liye add kar diya hai.',
+              });
+              controller.enqueue({ type: 'text-end', id: 't-reply' });
+              controller.enqueue({
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: 'stop' },
+                usage: {
+                  inputTokens: { total: 20, noCache: 20, cacheRead: 0, cacheWrite: 0 },
+                  outputTokens: { total: 15, text: 15, reasoning: 0 },
+                },
+              });
+              controller.close();
+            },
+          }),
+        };
+      },
+    });
+
+    const env = makeEnv({
+      AI_MODEL_FAST: 'gemini-free-fast',
+      GEMINI_API_KEY: 'AIzaSyFakeRunChatToolsTestKey123',
+      MAX_AGENT_STEPS: '5',
+    });
+    const registry = createModelRegistry({
+      env,
+      verifiedModels: ['gemini-free-fast'],
+      providerOverride: new MockProviderV4({
+        languageModels: { 'gemini-free-fast': toolModel },
+      }),
+    });
+
+    const response = await runChat({
+      input: chatRequestSchema.parse({
+        messages: [
+          {
+            id: 'u-hinglish',
+            role: 'user',
+            parts: [{ type: 'text', text: 'kal 5 baje milk lana add kar' }],
+          },
+        ],
+      }),
+      userId: 'local-user',
+      requestId: 'req-tools-1',
+      envOverride: env,
+      registryOverride: registry,
+    });
+
+    const bodyText = await response.text();
+    expect(createTaskSpy).toHaveBeenCalledWith(
+      'local-user',
+      expect.objectContaining({
+        title: 'Milk lana',
+      }),
+      'Asia/Kolkata',
+      expect.any(Date),
+    );
+    expect(bodyText).toContain('tool-output-available');
+    expect(bodyText).toContain('Milk lana kal shaam 5 baje ke liye add kar diya hai.');
+    expect(finalizeSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'COMPLETED',
+        reportedUsage: expect.objectContaining({
+          inputTokens: 40,
+          outputTokens: 25,
+        }),
+      }),
+    );
+  });
+
+  it('enforces D-015 in streaming chat: does NOT invoke fallback model after a mutating tool executes', async () => {
+    vi.spyOn(usageService, 'reserveBudgetForChat').mockResolvedValueOnce({
+      reservationId: 'res-d015-1',
+      reservedCostInr: 0.05,
+      summaryAtReserve: {
+        timeZone: 'Asia/Kolkata',
+        monthKey: '2026-12',
+        resetsAt: '2026-12-31T18:30:00.000Z',
+        budgetInr: 25,
+        warningThresholdInr: 20,
+        warningThresholdPct: 80,
+        spentInr: 1.0,
+        remainingInr: 24.0,
+        percentUsed: 4,
+        status: 'OK',
+        disclaimer: 'Est',
+      },
+    });
+    vi.spyOn(usageService, 'finalizeUsageReservation').mockResolvedValue({
+      record: {
+        id: 'res-d015-1',
+        userId: 'local-user',
+        requestId: 'req-d015-1',
+        modelId: 'gemini-free-fast',
+        modelRole: 'FAST',
+        status: 'FAILED',
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        usageSource: 'ESTIMATED_FALLBACK',
+        estimatedCostInr: '0.001000',
+        fallbackUsed: false,
+        createdAt: '2026-12-18T08:30:00.000Z',
+      },
+      summary: {
+        timeZone: 'Asia/Kolkata',
+        monthKey: '2026-12',
+        resetsAt: '2026-12-31T18:30:00.000Z',
+        budgetInr: 25,
+        warningThresholdInr: 20,
+        warningThresholdPct: 80,
+        spentInr: 1.001,
+        remainingInr: 23.999,
+        percentUsed: 4.004,
+        status: 'OK',
+        disclaimer: 'Est',
+      },
+    });
+
+    const createTaskSpy = vi.spyOn(taskService, 'create').mockResolvedValueOnce({
+      id: '22222222-2222-4222-8222-222222222222',
+      userId: 'local-user',
+      title: 'Once only',
+      description: null,
+      completed: false,
+      dueDate: null,
+      priority: 'MEDIUM',
+      projectId: null,
+      project: null,
+      tags: [],
+      subtaskSummary: { total: 0, completed: 0 },
+      recurrence: null,
+      createdAt: '2026-12-18T08:30:00.000Z',
+      updatedAt: '2026-12-18T08:30:00.000Z',
+    });
+
+    let primaryCalls = 0;
+    let backupCalls = 0;
+
+    const primaryModel = new MockLanguageModelV4({
+      provider: 'google.generative-ai',
+      modelId: 'gemini-free-fast',
+      doStream: async () => {
+        primaryCalls += 1;
+        if (primaryCalls === 1) {
+          return {
+            stream: new ReadableStream({
+              start(controller) {
+                controller.enqueue({ type: 'stream-start', warnings: [] });
+                controller.enqueue({
+                  type: 'tool-call',
+                  toolCallId: 'call-create-once',
+                  toolName: 'createTask',
+                  input: JSON.stringify({ title: 'Once only' }),
+                });
+                controller.enqueue({
+                  type: 'finish',
+                  finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+                  usage: {
+                    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+                    outputTokens: { total: 5, text: 5, reasoning: 0 },
+                  },
+                });
+                controller.close();
+              },
+            }),
+          };
+        }
+        throw new APICallError({
+          message: 'Transient 503 after step 1 mutation',
+          url: 'https://generativelanguage.googleapis.com/v1beta',
+          requestBodyValues: {},
+          statusCode: 503,
+          isRetryable: true,
+        });
+      },
+    });
+
+    const backupModel = new MockLanguageModelV4({
+      provider: 'google.generative-ai',
+      modelId: 'gemini-free-fallback',
+      doStream: async () => {
+        backupCalls += 1;
+        return {
+          stream: new ReadableStream({
+            start(c) {
+              c.enqueue({ type: 'stream-start', warnings: [] });
+              c.enqueue({
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: 'stop' },
+                usage: {
+                  inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+                  outputTokens: { total: 0, text: 0, reasoning: 0 },
+                },
+              });
+              c.close();
+            },
+          }),
+        };
+      },
+    });
+
+    const env = makeEnv({
+      AI_MODEL_FAST: 'gemini-free-fast',
+      AI_MODEL_FALLBACK: 'gemini-free-fallback',
+      GEMINI_API_KEY: 'AIzaSyFakeD015Key123',
+      MAX_AGENT_STEPS: '5',
+    });
+    const registry = createModelRegistry({
+      env,
+      verifiedModels: ['gemini-free-fast', 'gemini-free-fallback'],
+      providerOverride: new MockProviderV4({
+        languageModels: {
+          'gemini-free-fast': primaryModel,
+          'gemini-free-fallback': backupModel,
+        },
+      }),
+    });
+
+    const res = await runChat({
+      input: chatRequestSchema.parse({
+        messages: [{ id: 'u-mut', role: 'user', parts: [{ type: 'text', text: 'Add Once only' }] }],
+      }),
+      userId: 'local-user',
+      requestId: 'req-d015-1',
+      envOverride: env,
+      registryOverride: registry,
+    });
+
+    const streamOutput = await res.text();
+    expect(createTaskSpy).toHaveBeenCalledTimes(1);
+    expect(backupCalls).toBe(0);
+    expect(streamOutput).toContain('tool-output-available');
   });
 });

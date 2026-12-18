@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
+import { ChatPanel } from '@/components/chat/ChatPanel';
 import { AtmosphericScene } from '@/components/ui/AtmosphericScene';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -230,6 +231,7 @@ export function PlanoraWorkspace({
   const periodMeta = getTimePeriodMetadata(activePeriod);
 
   const [activeView, setActiveView] = useState<NavView>('home');
+  const [mobileTab, setMobileTab] = useState<'tasks' | 'chat'>('tasks');
   const [filters, setFilters] = useState<TaskFilterState>(DEFAULT_FILTERS);
   const [upcomingProjectId, setUpcomingProjectId] = useState('');
   const [upcomingTagId, setUpcomingTagId] = useState('');
@@ -528,7 +530,7 @@ export function PlanoraWorkspace({
       ? filters.projectId
       : undefined;
 
-  const revalidateAll = async () => {
+  const revalidateAll = useCallback(async () => {
     await mutate(
       (key) =>
         typeof key === 'string' &&
@@ -537,7 +539,7 @@ export function PlanoraWorkspace({
           key.startsWith('/api/projects') ||
           key.startsWith('/api/tags')),
     );
-  };
+  }, [mutate]);
 
   const clearSelectionState = () => {
     setSelectionMode(false);
@@ -549,6 +551,7 @@ export function PlanoraWorkspace({
 
   const navigateToView = (view: NavView) => {
     clearSelectionState();
+    setMobileTab('tasks');
     if (
       view === 'calendar' &&
       !hasChosenCalendarModeRef.current &&
@@ -563,12 +566,14 @@ export function PlanoraWorkspace({
 
   const openProjectFilter = (projectId: string) => {
     clearSelectionState();
+    setMobileTab('tasks');
     setActiveView('tasks');
     setFilters((prev) => ({ ...prev, projectId }));
   };
 
   const openTagFilter = (tagId: string) => {
     clearSelectionState();
+    setMobileTab('tasks');
     setActiveView('tasks');
     setFilters((prev) => ({ ...prev, tagId }));
   };
@@ -1157,7 +1162,7 @@ export function PlanoraWorkspace({
           </div>
 
           {/* Lower Workspace Region */}
-          <div className="relative z-10 mx-auto -mt-6 max-w-[1280px] px-4 pb-12 sm:px-6 lg:-mt-8 lg:px-10">
+          <div className="relative z-10 mx-auto -mt-6 max-w-[1380px] px-4 pb-12 sm:px-6 lg:-mt-8 lg:px-8">
             {actionError ? (
               <div
                 role="alert"
@@ -1174,63 +1179,185 @@ export function PlanoraWorkspace({
               </div>
             ) : null}
 
-            {activeView === 'home' ? (
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
-                <div className="order-1 lg:order-2 flex flex-col gap-5">
-                  <QuickAddCard
-                    timeZone={timeZone}
-                    projects={projects}
-                    tags={tags}
-                    inputRef={quickAddInputRef}
-                    onQuickCreate={handleCreate}
-                  />
-                  <div className="hidden lg:block">
-                    <TaskStatsCard
-                      total={totalCount}
-                      pending={pendingTasks.length}
-                      completed={completedTasks.length}
-                      isLoading={allTasksQuery.isLoading}
+            {/* Mobile & Tablet Tasks / AI Chat Tab Switcher */}
+            <div
+              role="tablist"
+              aria-label="Workspace panel switcher"
+              className="mb-4 grid grid-cols-2 gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--card-bg)] p-1 shadow-[var(--shadow-card)] lg:hidden"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === 'tasks'}
+                onClick={() => setMobileTab('tasks')}
+                className={`min-h-[40px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1.5 text-sm font-medium transition-colors ${
+                  mobileTab === 'tasks'
+                    ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
+                    : 'text-[var(--muted-color)] hover:text-[var(--text-color)]'
+                }`}
+              >
+                Tasks
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === 'chat'}
+                onClick={() => setMobileTab('chat')}
+                className={`min-h-[40px] cursor-pointer rounded-[var(--radius-sm)] px-3 py-1.5 text-sm font-medium transition-colors ${
+                  mobileTab === 'chat'
+                    ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)]'
+                    : 'text-[var(--muted-color)] hover:text-[var(--text-color)]'
+                }`}
+              >
+                AI Chat
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start xl:grid-cols-[minmax(0,1fr)_390px]">
+              <div
+                data-testid="tasks-panel"
+                className={mobileTab === 'tasks' ? 'min-w-0 block' : 'hidden min-w-0 lg:block'}
+              >
+                {activeView === 'home' ? (
+                  <div className="flex flex-col gap-5">
+                    <QuickAddCard
+                      timeZone={timeZone}
+                      projects={projects}
+                      tags={tags}
+                      inputRef={quickAddInputRef}
+                      onQuickCreate={handleCreate}
                     />
-                  </div>
-                </div>
 
-                <div className="order-2 lg:order-1 space-y-5">
-                  {bulkActionBarElement}
+                    {bulkActionBarElement}
 
-                  {overdueTasks.length > 0 ? (
+                    {overdueTasks.length > 0 ? (
+                      <section
+                        aria-labelledby="overdue-tasks-heading"
+                        className="rounded-[var(--radius-lg)] border border-[var(--overdue-border)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                      >
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <h2
+                              id="overdue-tasks-heading"
+                              className="text-lg font-semibold text-[var(--text-color)]"
+                            >
+                              Overdue
+                            </h2>
+                            <span
+                              className="inline-flex items-center rounded-[var(--radius-pill)] px-2.5 py-0.5 text-xs font-medium"
+                              style={{
+                                backgroundColor: 'var(--overdue-bg)',
+                                color: 'var(--overdue-fg)',
+                              }}
+                            >
+                              {overdueTasks.length}
+                            </span>
+                          </div>
+                        </div>
+
+                        <TaskList
+                          tasks={overdueTasks}
+                          timeZone={timeZone}
+                          isLoading={false}
+                          errorMessage={null}
+                          pendingTaskId={pendingTaskId}
+                          selectionMode={selectionMode}
+                          selectedTaskIds={selectedTaskIdsSet}
+                          emptyVariant="today"
+                          onRetry={() => void todayQuery.mutate()}
+                          onToggleSelectTask={handleToggleSelectTask}
+                          onToggleComplete={(task) => void handleToggleComplete(task)}
+                          onSkip={(task) => void handleSkipTask(task)}
+                          onEdit={openEditDialog}
+                          onDelete={openSingleDeleteDialog}
+                          onSelectProject={openProjectFilter}
+                          onSelectTag={openTagFilter}
+                          onTasksChanged={revalidateAll}
+                        />
+                      </section>
+                    ) : null}
+
                     <section
-                      aria-labelledby="overdue-tasks-heading"
-                      className="rounded-[var(--radius-lg)] border border-[var(--overdue-border)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                      aria-labelledby="todays-tasks-heading"
+                      className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
                     >
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-baseline gap-2.5">
                           <h2
-                            id="overdue-tasks-heading"
+                            id="todays-tasks-heading"
                             className="text-lg font-semibold text-[var(--text-color)]"
                           >
-                            Overdue
+                            Today&apos;s Tasks
                           </h2>
-                          <span
-                            className="inline-flex items-center rounded-[var(--radius-pill)] px-2.5 py-0.5 text-xs font-medium"
-                            style={{
-                              backgroundColor: 'var(--overdue-bg)',
-                              color: 'var(--overdue-fg)',
-                            }}
+                          <span className="text-xs font-medium text-[var(--muted-color)]">
+                            {todayTasks.length} {todayTasks.length === 1 ? 'task' : 'tasks'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {visibleTasks.length > 0 ? (
+                            <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
+                              {selectionMode ? 'Done' : 'Select'}
+                            </Button>
+                          ) : null}
+                          <Button variant="ghost" size="sm" onClick={() => navigateToView('tasks')}>
+                            View all
+                          </Button>
+                          <Button variant="secondary" size="sm" onClick={openCreateDialog}>
+                            + New Task
+                          </Button>
+                        </div>
+                      </div>
+
+                      <TaskList
+                        tasks={todayTasks}
+                        timeZone={timeZone}
+                        isLoading={todayQuery.isLoading}
+                        errorMessage={activeErrorMessage(todayQuery.error)}
+                        pendingTaskId={pendingTaskId}
+                        selectionMode={selectionMode}
+                        selectedTaskIds={selectedTaskIdsSet}
+                        emptyVariant="today"
+                        onRetry={() => void todayQuery.mutate()}
+                        onCreateRequest={() => quickAddInputRef.current?.focus()}
+                        onToggleSelectTask={handleToggleSelectTask}
+                        onToggleComplete={(task) => void handleToggleComplete(task)}
+                        onSkip={(task) => void handleSkipTask(task)}
+                        onEdit={openEditDialog}
+                        onDelete={openSingleDeleteDialog}
+                        onSelectProject={openProjectFilter}
+                        onSelectTag={openTagFilter}
+                        onTasksChanged={revalidateAll}
+                      />
+                    </section>
+
+                    <section
+                      aria-labelledby="undated-tasks-heading"
+                      className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                    >
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-baseline gap-2.5">
+                          <h2
+                            id="undated-tasks-heading"
+                            className="text-lg font-semibold text-[var(--text-color)]"
                           >
-                            {overdueTasks.length}
+                            Undated Tasks
+                          </h2>
+                          <span className="text-xs font-medium text-[var(--muted-color)]">
+                            {undatedTasks.length} {undatedTasks.length === 1 ? 'task' : 'tasks'}
                           </span>
                         </div>
                       </div>
 
                       <TaskList
-                        tasks={overdueTasks}
+                        tasks={undatedTasks}
                         timeZone={timeZone}
-                        isLoading={false}
-                        errorMessage={null}
+                        isLoading={todayQuery.isLoading}
+                        errorMessage={activeErrorMessage(todayQuery.error)}
                         pendingTaskId={pendingTaskId}
                         selectionMode={selectionMode}
                         selectedTaskIds={selectedTaskIdsSet}
-                        emptyVariant="today"
+                        emptyVariant="undated"
                         onRetry={() => void todayQuery.mutate()}
                         onToggleSelectTask={handleToggleSelectTask}
                         onToggleComplete={(task) => void handleToggleComplete(task)}
@@ -1242,328 +1369,245 @@ export function PlanoraWorkspace({
                         onTasksChanged={revalidateAll}
                       />
                     </section>
-                  ) : null}
+                    <TaskStatsCard
+                      total={totalCount}
+                      pending={pendingTasks.length}
+                      completed={completedTasks.length}
+                      isLoading={allTasksQuery.isLoading}
+                    />
+                  </div>
+                ) : null}
 
-                  <section
-                    aria-labelledby="todays-tasks-heading"
-                    className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
-                  >
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-2.5">
-                        <h2
-                          id="todays-tasks-heading"
-                          className="text-lg font-semibold text-[var(--text-color)]"
-                        >
-                          Today&apos;s Tasks
+                {activeView === 'upcoming' ? (
+                  <UpcomingView
+                    data={upcomingQuery.data}
+                    timeZone={timeZone}
+                    projects={projects}
+                    tags={tags}
+                    projectId={upcomingProjectId}
+                    tagId={upcomingTagId}
+                    includeCompleted={upcomingIncludeCompleted}
+                    isLoading={upcomingQuery.isLoading}
+                    errorMessage={activeErrorMessage(upcomingQuery.error)}
+                    pendingTaskId={pendingTaskId}
+                    selectionMode={selectionMode}
+                    selectedTaskIds={selectedTaskIdsSet}
+                    selectionBar={bulkActionBarElement}
+                    onToggleSelectionMode={toggleSelectionMode}
+                    onToggleSelectTask={handleToggleSelectTask}
+                    onProjectChange={setUpcomingProjectId}
+                    onTagChange={setUpcomingTagId}
+                    onToggleIncludeCompleted={() => setUpcomingIncludeCompleted((prev) => !prev)}
+                    onResetFilters={() => {
+                      setUpcomingProjectId('');
+                      setUpcomingTagId('');
+                    }}
+                    onRetry={() => void upcomingQuery.mutate()}
+                    onCreateRequest={openCreateDialog}
+                    onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onSkip={(task) => void handleSkipTask(task)}
+                    onEdit={openEditDialog}
+                    onDelete={openSingleDeleteDialog}
+                    onSelectProject={openProjectFilter}
+                    onSelectTag={openTagFilter}
+                    onTasksChanged={revalidateAll}
+                  />
+                ) : null}
+
+                {activeView === 'calendar' ? (
+                  <CalendarView
+                    bounds={calendarBounds}
+                    todayDateKey={todayDateKey}
+                    timeZone={timeZone}
+                    tasks={calendarTasksQuery.data ?? []}
+                    projects={projects}
+                    tags={tags}
+                    filters={calendarFilters}
+                    isLoading={calendarTasksQuery.isLoading}
+                    errorMessage={activeErrorMessage(calendarTasksQuery.error)}
+                    pendingTaskId={pendingTaskId}
+                    onModeChange={(nextMode) => {
+                      hasChosenCalendarModeRef.current = true;
+                      setCalendarMode(nextMode);
+                    }}
+                    onStepPeriod={(delta) =>
+                      setCalendarAnchorDateKey((prev) =>
+                        stepCalendarAnchor(prev, calendarMode, delta),
+                      )
+                    }
+                    onJumpToday={() => setCalendarAnchorDateKey(todayDateKey)}
+                    onFiltersChange={setCalendarFilters}
+                    onResetFilters={() => setCalendarFilters(DEFAULT_CALENDAR_FILTERS)}
+                    onRetry={() => void calendarTasksQuery.mutate()}
+                    onCreateRequest={openCreateDialogWithDueDate}
+                    onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onSkip={(task) => void handleSkipTask(task)}
+                    onEdit={openEditDialog}
+                    onDelete={openSingleDeleteDialog}
+                    onSelectProject={openProjectFilter}
+                    onSelectTag={openTagFilter}
+                    onTasksChanged={revalidateAll}
+                  />
+                ) : null}
+
+                {activeView === 'tasks' ? (
+                  <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] px-5 py-4 shadow-[var(--shadow-card)]">
+                      <div>
+                        <h2 className="text-xl font-semibold text-[var(--text-color)]">
+                          {selectedProject
+                            ? selectedProject.name
+                            : filters.projectId === 'unassigned'
+                              ? 'Inbox'
+                              : 'All Tasks'}
                         </h2>
-                        <span className="text-xs font-medium text-[var(--muted-color)]">
-                          {todayTasks.length} {todayTasks.length === 1 ? 'task' : 'tasks'}
-                        </span>
+                        <p className="text-xs text-[var(--muted-color)]">
+                          Filter, search, sort, and organize your tasks by project and tag.
+                        </p>
                       </div>
-
                       <div className="flex flex-wrap items-center gap-2">
-                        {visibleTasks.length > 0 ? (
+                        {(filteredTasksQuery.data?.length ?? 0) > 0 ? (
                           <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
                             {selectionMode ? 'Done' : 'Select'}
                           </Button>
                         ) : null}
-                        <Button variant="ghost" size="sm" onClick={() => navigateToView('tasks')}>
-                          View all
-                        </Button>
-                        <Button variant="secondary" size="sm" onClick={openCreateDialog}>
-                          + New Task
-                        </Button>
-                      </div>
-                    </div>
-
-                    <TaskList
-                      tasks={todayTasks}
-                      timeZone={timeZone}
-                      isLoading={todayQuery.isLoading}
-                      errorMessage={activeErrorMessage(todayQuery.error)}
-                      pendingTaskId={pendingTaskId}
-                      selectionMode={selectionMode}
-                      selectedTaskIds={selectedTaskIdsSet}
-                      emptyVariant="today"
-                      onRetry={() => void todayQuery.mutate()}
-                      onCreateRequest={() => quickAddInputRef.current?.focus()}
-                      onToggleSelectTask={handleToggleSelectTask}
-                      onToggleComplete={(task) => void handleToggleComplete(task)}
-                      onSkip={(task) => void handleSkipTask(task)}
-                      onEdit={openEditDialog}
-                      onDelete={openSingleDeleteDialog}
-                      onSelectProject={openProjectFilter}
-                      onSelectTag={openTagFilter}
-                      onTasksChanged={revalidateAll}
-                    />
-                  </section>
-
-                  <section
-                    aria-labelledby="undated-tasks-heading"
-                    className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
-                  >
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-2.5">
-                        <h2
-                          id="undated-tasks-heading"
-                          className="text-lg font-semibold text-[var(--text-color)]"
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openOrganizationDialog('projects')}
                         >
-                          Undated Tasks
-                        </h2>
-                        <span className="text-xs font-medium text-[var(--muted-color)]">
-                          {undatedTasks.length} {undatedTasks.length === 1 ? 'task' : 'tasks'}
-                        </span>
+                          Projects &amp; Tags
+                        </Button>
+                        <Button onClick={openCreateDialog}>+ New Task</Button>
                       </div>
                     </div>
 
-                    <TaskList
-                      tasks={undatedTasks}
-                      timeZone={timeZone}
-                      isLoading={todayQuery.isLoading}
-                      errorMessage={activeErrorMessage(todayQuery.error)}
-                      pendingTaskId={pendingTaskId}
-                      selectionMode={selectionMode}
-                      selectedTaskIds={selectedTaskIdsSet}
-                      emptyVariant="undated"
-                      onRetry={() => void todayQuery.mutate()}
-                      onToggleSelectTask={handleToggleSelectTask}
-                      onToggleComplete={(task) => void handleToggleComplete(task)}
-                      onSkip={(task) => void handleSkipTask(task)}
-                      onEdit={openEditDialog}
-                      onDelete={openSingleDeleteDialog}
-                      onSelectProject={openProjectFilter}
-                      onSelectTag={openTagFilter}
-                      onTasksChanged={revalidateAll}
+                    <TaskFilters
+                      filters={filters}
+                      projects={projects}
+                      tags={tags}
+                      searchInputRef={searchInputRef}
+                      onChange={setFilters}
+                      onReset={() => setFilters(DEFAULT_FILTERS)}
                     />
-                  </section>
-                </div>
 
-                <div className="order-3 lg:hidden">
-                  <TaskStatsCard
-                    total={totalCount}
-                    pending={pendingTasks.length}
-                    completed={completedTasks.length}
-                    isLoading={allTasksQuery.isLoading}
-                  />
-                </div>
-              </div>
-            ) : null}
+                    {bulkActionBarElement}
 
-            {activeView === 'upcoming' ? (
-              <UpcomingView
-                data={upcomingQuery.data}
-                timeZone={timeZone}
-                projects={projects}
-                tags={tags}
-                projectId={upcomingProjectId}
-                tagId={upcomingTagId}
-                includeCompleted={upcomingIncludeCompleted}
-                isLoading={upcomingQuery.isLoading}
-                errorMessage={activeErrorMessage(upcomingQuery.error)}
-                pendingTaskId={pendingTaskId}
-                selectionMode={selectionMode}
-                selectedTaskIds={selectedTaskIdsSet}
-                selectionBar={bulkActionBarElement}
-                onToggleSelectionMode={toggleSelectionMode}
-                onToggleSelectTask={handleToggleSelectTask}
-                onProjectChange={setUpcomingProjectId}
-                onTagChange={setUpcomingTagId}
-                onToggleIncludeCompleted={() => setUpcomingIncludeCompleted((prev) => !prev)}
-                onResetFilters={() => {
-                  setUpcomingProjectId('');
-                  setUpcomingTagId('');
-                }}
-                onRetry={() => void upcomingQuery.mutate()}
-                onCreateRequest={openCreateDialog}
-                onToggleComplete={(task) => void handleToggleComplete(task)}
-                onSkip={(task) => void handleSkipTask(task)}
-                onEdit={openEditDialog}
-                onDelete={openSingleDeleteDialog}
-                onSelectProject={openProjectFilter}
-                onSelectTag={openTagFilter}
-                onTasksChanged={revalidateAll}
-              />
-            ) : null}
-
-            {activeView === 'calendar' ? (
-              <CalendarView
-                bounds={calendarBounds}
-                todayDateKey={todayDateKey}
-                timeZone={timeZone}
-                tasks={calendarTasksQuery.data ?? []}
-                projects={projects}
-                tags={tags}
-                filters={calendarFilters}
-                isLoading={calendarTasksQuery.isLoading}
-                errorMessage={activeErrorMessage(calendarTasksQuery.error)}
-                pendingTaskId={pendingTaskId}
-                onModeChange={(nextMode) => {
-                  hasChosenCalendarModeRef.current = true;
-                  setCalendarMode(nextMode);
-                }}
-                onStepPeriod={(delta) =>
-                  setCalendarAnchorDateKey((prev) => stepCalendarAnchor(prev, calendarMode, delta))
-                }
-                onJumpToday={() => setCalendarAnchorDateKey(todayDateKey)}
-                onFiltersChange={setCalendarFilters}
-                onResetFilters={() => setCalendarFilters(DEFAULT_CALENDAR_FILTERS)}
-                onRetry={() => void calendarTasksQuery.mutate()}
-                onCreateRequest={openCreateDialogWithDueDate}
-                onToggleComplete={(task) => void handleToggleComplete(task)}
-                onSkip={(task) => void handleSkipTask(task)}
-                onEdit={openEditDialog}
-                onDelete={openSingleDeleteDialog}
-                onSelectProject={openProjectFilter}
-                onSelectTag={openTagFilter}
-                onTasksChanged={revalidateAll}
-              />
-            ) : null}
-
-            {activeView === 'tasks' ? (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] px-5 py-4 shadow-[var(--shadow-card)]">
-                  <div>
-                    <h2 className="text-xl font-semibold text-[var(--text-color)]">
-                      {selectedProject
-                        ? selectedProject.name
-                        : filters.projectId === 'unassigned'
-                          ? 'Inbox'
-                          : 'All Tasks'}
-                    </h2>
-                    <p className="text-xs text-[var(--muted-color)]">
-                      Filter, search, sort, and organize your tasks by project and tag.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(filteredTasksQuery.data?.length ?? 0) > 0 ? (
-                      <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
-                        {selectionMode ? 'Done' : 'Select'}
-                      </Button>
-                    ) : null}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => openOrganizationDialog('projects')}
+                    <section
+                      aria-label="Filtered tasks"
+                      className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)]"
                     >
-                      Projects &amp; Tags
-                    </Button>
-                    <Button onClick={openCreateDialog}>+ New Task</Button>
+                      <TaskList
+                        tasks={filteredTasksQuery.data ?? []}
+                        timeZone={timeZone}
+                        isLoading={filteredTasksQuery.isLoading}
+                        errorMessage={activeErrorMessage(filteredTasksQuery.error)}
+                        pendingTaskId={pendingTaskId}
+                        selectionMode={selectionMode}
+                        selectedTaskIds={selectedTaskIdsSet}
+                        emptyVariant={hasActiveFilters(filters) ? 'tasks-filtered' : 'tasks-empty'}
+                        onRetry={() => void filteredTasksQuery.mutate()}
+                        onClearFilters={() => setFilters(DEFAULT_FILTERS)}
+                        onCreateRequest={openCreateDialog}
+                        onToggleSelectTask={handleToggleSelectTask}
+                        onToggleComplete={(task) => void handleToggleComplete(task)}
+                        onSkip={(task) => void handleSkipTask(task)}
+                        onEdit={openEditDialog}
+                        onDelete={openSingleDeleteDialog}
+                        onSelectProject={openProjectFilter}
+                        onSelectTag={openTagFilter}
+                        onTasksChanged={revalidateAll}
+                      />
+                    </section>
                   </div>
-                </div>
+                ) : null}
 
-                <TaskFilters
-                  filters={filters}
-                  projects={projects}
-                  tags={tags}
-                  searchInputRef={searchInputRef}
-                  onChange={setFilters}
-                  onReset={() => setFilters(DEFAULT_FILTERS)}
-                />
+                {activeView === 'completed' ? (
+                  <div className="space-y-4">
+                    {bulkActionBarElement}
 
-                {bulkActionBarElement}
+                    <section
+                      aria-labelledby="completed-heading"
+                      className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+                    >
+                      <div className="mb-4 flex items-center justify-between gap-2">
+                        <div>
+                          <h2
+                            id="completed-heading"
+                            className="text-lg font-semibold text-[var(--text-color)]"
+                          >
+                            Completed Tasks
+                          </h2>
+                          <p className="text-xs text-[var(--muted-color)]">
+                            {completedTasks.length} completed
+                          </p>
+                        </div>
+                        {completedTasks.length > 0 ? (
+                          <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
+                            {selectionMode ? 'Done' : 'Select'}
+                          </Button>
+                        ) : null}
+                      </div>
 
-                <section
-                  aria-label="Filtered tasks"
-                  className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)]"
-                >
-                  <TaskList
-                    tasks={filteredTasksQuery.data ?? []}
-                    timeZone={timeZone}
-                    isLoading={filteredTasksQuery.isLoading}
-                    errorMessage={activeErrorMessage(filteredTasksQuery.error)}
-                    pendingTaskId={pendingTaskId}
-                    selectionMode={selectionMode}
-                    selectedTaskIds={selectedTaskIdsSet}
-                    emptyVariant={hasActiveFilters(filters) ? 'tasks-filtered' : 'tasks-empty'}
-                    onRetry={() => void filteredTasksQuery.mutate()}
-                    onClearFilters={() => setFilters(DEFAULT_FILTERS)}
-                    onCreateRequest={openCreateDialog}
-                    onToggleSelectTask={handleToggleSelectTask}
-                    onToggleComplete={(task) => void handleToggleComplete(task)}
-                    onSkip={(task) => void handleSkipTask(task)}
-                    onEdit={openEditDialog}
-                    onDelete={openSingleDeleteDialog}
-                    onSelectProject={openProjectFilter}
-                    onSelectTag={openTagFilter}
-                    onTasksChanged={revalidateAll}
-                  />
-                </section>
-              </div>
-            ) : null}
-
-            {activeView === 'completed' ? (
-              <div className="space-y-4">
-                {bulkActionBarElement}
-
-                <section
-                  aria-labelledby="completed-heading"
-                  className="rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] p-5 shadow-[var(--shadow-card)] sm:p-6"
-                >
-                  <div className="mb-4 flex items-center justify-between gap-2">
-                    <div>
-                      <h2
-                        id="completed-heading"
-                        className="text-lg font-semibold text-[var(--text-color)]"
-                      >
-                        Completed Tasks
-                      </h2>
-                      <p className="text-xs text-[var(--muted-color)]">
-                        {completedTasks.length} completed
-                      </p>
-                    </div>
-                    {completedTasks.length > 0 ? (
-                      <Button variant="ghost" size="sm" onClick={toggleSelectionMode}>
-                        {selectionMode ? 'Done' : 'Select'}
-                      </Button>
-                    ) : null}
+                      <TaskList
+                        tasks={completedTasks}
+                        timeZone={timeZone}
+                        isLoading={allTasksQuery.isLoading}
+                        errorMessage={activeErrorMessage(allTasksQuery.error)}
+                        pendingTaskId={pendingTaskId}
+                        selectionMode={selectionMode}
+                        selectedTaskIds={selectedTaskIdsSet}
+                        emptyVariant="completed"
+                        onRetry={() => void allTasksQuery.mutate()}
+                        onToggleSelectTask={handleToggleSelectTask}
+                        onToggleComplete={(task) => void handleToggleComplete(task)}
+                        onSkip={(task) => void handleSkipTask(task)}
+                        onEdit={openEditDialog}
+                        onDelete={openSingleDeleteDialog}
+                        onSelectProject={openProjectFilter}
+                        onSelectTag={openTagFilter}
+                        onTasksChanged={revalidateAll}
+                      />
+                    </section>
                   </div>
+                ) : null}
 
-                  <TaskList
-                    tasks={completedTasks}
+                {activeView === 'trash' ? (
+                  <TrashView
+                    tasks={trashQuery.data ?? []}
                     timeZone={timeZone}
-                    isLoading={allTasksQuery.isLoading}
-                    errorMessage={activeErrorMessage(allTasksQuery.error)}
+                    isLoading={trashQuery.isLoading}
+                    errorMessage={
+                      trashQuery.error
+                        ? 'Could not load Trash. Please check your connection and try again.'
+                        : null
+                    }
                     pendingTaskId={pendingTaskId}
-                    selectionMode={selectionMode}
-                    selectedTaskIds={selectedTaskIdsSet}
-                    emptyVariant="completed"
-                    onRetry={() => void allTasksQuery.mutate()}
-                    onToggleSelectTask={handleToggleSelectTask}
-                    onToggleComplete={(task) => void handleToggleComplete(task)}
-                    onSkip={(task) => void handleSkipTask(task)}
-                    onEdit={openEditDialog}
-                    onDelete={openSingleDeleteDialog}
-                    onSelectProject={openProjectFilter}
-                    onSelectTag={openTagFilter}
-                    onTasksChanged={revalidateAll}
+                    onRetry={() => void trashQuery.mutate()}
+                    onRestore={(task) => void handleRestoreTask(task.id)}
+                    onPermanentDelete={(task) => {
+                      setDeleteError(null);
+                      setPermanentDeletingTask(task);
+                    }}
                   />
-                </section>
-              </div>
-            ) : null}
+                ) : null}
 
-            {activeView === 'trash' ? (
-              <TrashView
-                tasks={trashQuery.data ?? []}
-                timeZone={timeZone}
-                isLoading={trashQuery.isLoading}
-                errorMessage={
-                  trashQuery.error
-                    ? 'Could not load Trash. Please check your connection and try again.'
-                    : null
+                {activeView === 'settings' ? (
+                  <SettingsView timeZone={timeZone} activePeriod={activePeriod} />
+                ) : null}
+              </div>
+
+              <div
+                data-testid="chat-panel-column"
+                className={
+                  mobileTab === 'chat'
+                    ? 'min-w-0 block'
+                    : 'hidden min-w-0 lg:sticky lg:top-6 lg:block'
                 }
-                pendingTaskId={pendingTaskId}
-                onRetry={() => void trashQuery.mutate()}
-                onRestore={(task) => void handleRestoreTask(task.id)}
-                onPermanentDelete={(task) => {
-                  setDeleteError(null);
-                  setPermanentDeletingTask(task);
-                }}
-              />
-            ) : null}
-
-            {activeView === 'settings' ? (
-              <SettingsView timeZone={timeZone} activePeriod={activePeriod} />
-            ) : null}
+              >
+                <ChatPanel onMutatingToolSuccess={revalidateAll} />
+              </div>
+            </div>
           </div>
         </main>
       </div>

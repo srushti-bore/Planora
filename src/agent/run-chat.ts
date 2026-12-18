@@ -1,11 +1,11 @@
 import {
   convertToModelMessages,
   createUIMessageStream,
+  stepCountIs,
   streamText,
   toUIMessageStream,
   type LanguageModelUsage,
   type TextStreamPart,
-  type ToolSet,
   type UIMessage,
 } from 'ai';
 import {
@@ -15,6 +15,7 @@ import {
   formatStreamErrorMessage,
   type PlanoraChatUIMessage,
 } from '@/agent/chat-contract';
+import { createAgentContext } from '@/agent/context';
 import {
   createModelRegistry,
   executeWithModelFallback,
@@ -23,12 +24,13 @@ import {
   type ModelRegistry,
   type RegisteredModelDescriptor,
 } from '@/agent/model';
-import { buildPhase2SystemPrompt } from '@/agent/prompts';
+import { buildAgentSystemPrompt } from '@/agent/prompts';
 import {
   mapProviderError,
   resolveModelRoleConfig,
   sanitizeProviderErrorMessage,
 } from '@/agent/provider';
+import { buildTaskTools, MUTATING_AGENT_TOOL_NAMES, type TaskToolSet } from '@/agent/tools';
 import { getEnv, type AppEnv } from '@/lib/env';
 import { ModelUnavailableError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
@@ -50,8 +52,8 @@ export interface RunChatParams {
   registryOverride?: ModelRegistry;
 }
 
-type ChatTextStreamPart = TextStreamPart<ToolSet>;
-type ChatStreamTextResult = ReturnType<typeof streamText<ToolSet>>;
+type ChatTextStreamPart = TextStreamPart<TaskToolSet>;
+type ChatStreamTextResult = ReturnType<typeof streamText<TaskToolSet>>;
 
 interface PrimedStreamResult {
   streamResult: ChatStreamTextResult;
@@ -79,7 +81,12 @@ async function primeStreamTextResult(
         throw value.error;
       }
       prefetchedParts.push(value);
-      if (value.type === 'text-delta' || value.type === 'finish') {
+      if (
+        value.type === 'text-delta' ||
+        value.type === 'tool-input-start' ||
+        value.type === 'tool-call' ||
+        value.type === 'finish'
+      ) {
         break;
       }
     }
@@ -105,13 +112,13 @@ function toReportedUsage(usage: LanguageModelUsage | undefined): ReportedTokenUs
 }
 
 /**
- * Executes the Phase 2 chat backend pipeline:
+ * Executes the tool-enabled streaming chat backend pipeline:
  * 1. Apply bounded history window and output token clamp.
  * 2. Perform concurrency-safe ₹25 budget reservation BEFORE provider invocation.
  * 3. Build Free-Tier Gemini model registry and select FAST/ADVANCED role.
- * 4. Construct Phase 2 system prompt (date/time/APP_TIMEZONE, adaptive language, untrusted data, no tools).
- * 5. Stream Gemini response with bounded 1-hop fallback before output starts.
- * 6. Emit fallback/budget-warning UI stream parts and finalize usage_records safely.
+ * 4. Construct server-injected AgentContext, 7 task tools, and tool-enabled system prompt.
+ * 5. Stream Gemini response with stepCountIs(MAX_AGENT_STEPS) and bounded 1-hop fallback before output/mutation starts.
+ * 6. Emit tool parts, fallback/budget-warning UI stream parts, and finalize usage_records safely.
  */
 export async function runChat(params: RunChatParams): Promise<Response> {
   const env = params.envOverride ?? getEnv();
@@ -119,6 +126,10 @@ export async function runChat(params: RunChatParams): Promise<Response> {
   const windowedMessages = applyChatHistoryWindow(params.input.messages, env.MAX_HISTORY_MESSAGES);
   const promptText = extractLatestUserPromptText(windowedMessages);
   const maxOutputTokens = clampMaxOutputTokens(env.MAX_OUTPUT_TOKENS);
+  const maxSteps =
+    Number.isFinite(env.MAX_AGENT_STEPS) && env.MAX_AGENT_STEPS >= 1
+      ? Math.floor(env.MAX_AGENT_STEPS)
+      : 1;
 
   const complexity = selectModelRoleForComplexity({
     promptText,
@@ -195,15 +206,23 @@ export async function runChat(params: RunChatParams): Promise<Response> {
     throw err;
   }
 
-  const systemPrompt = buildPhase2SystemPrompt({
+  const context = createAgentContext({
+    userId: params.userId,
     now,
     timeZone: env.APP_TIMEZONE,
   });
+  const tools = buildTaskTools(context);
+  const systemPrompt = buildAgentSystemPrompt({
+    now: context.now,
+    timeZone: context.timeZone,
+  });
   const modelMessages = await convertToModelMessages(
     windowedMessages as unknown as Array<Omit<UIMessage, 'id'>>,
+    { tools },
   );
 
   let fallbackNotification: ModelFallbackNotification | null = null;
+  let mutatingToolExecuted = false;
   let primedExecution: Awaited<ReturnType<typeof executeWithModelFallback<PrimedStreamResult>>>;
 
   try {
@@ -211,17 +230,27 @@ export async function runChat(params: RunChatParams): Promise<Response> {
       registry,
       preferredRole: complexity.role,
       isMutatingOperation: false,
+      hasEmittedOutput: () => mutatingToolExecuted,
       onFallback: (notification) => {
         fallbackNotification = notification;
       },
       execute: async (selection) => {
-        const result = streamText({
+        const result = streamText<TaskToolSet>({
           model: selection.model,
           system: systemPrompt,
           messages: modelMessages,
+          tools,
+          stopWhen: stepCountIs(maxSteps),
           maxOutputTokens,
           maxRetries: 0,
           abortSignal: params.abortSignal,
+          onStepFinish: (step) => {
+            for (const call of step.toolCalls) {
+              if (MUTATING_AGENT_TOOL_NAMES.has(call.toolName)) {
+                mutatingToolExecuted = true;
+              }
+            }
+          },
         });
         return primeStreamTextResult(result);
       },
@@ -328,14 +357,15 @@ export async function runChat(params: RunChatParams): Promise<Response> {
         writer.write(createModelFallbackChunk(fallbackNotification));
       }
 
-      const converted = toUIMessageStream<ToolSet, PlanoraChatUIMessage>({
+      const converted = toUIMessageStream<TaskToolSet, PlanoraChatUIMessage>({
         stream: replayedTextStream,
+        tools,
       });
       writer.merge(converted);
 
       let reportedUsage: ReportedTokenUsage | undefined;
       try {
-        const rawUsage = await streamResult.usage;
+        const rawUsage = await (streamResult.totalUsage ?? streamResult.usage);
         reportedUsage = toReportedUsage(rawUsage);
       } catch {
         // Usage unavailable on aborted/failed stream -> finalizeSafely applies ESTIMATED_FALLBACK

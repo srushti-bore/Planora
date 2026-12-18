@@ -28,6 +28,55 @@ export const MAX_CHAT_MESSAGE_CHARS = 4000;
 export const MAX_CHAT_MESSAGES_PAYLOAD = 100;
 export const MAX_CHAT_OUTPUT_TOKENS_CEILING = 4096;
 
+export const MUTATING_TASK_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'createTask',
+  'updateTask',
+  'completeTask',
+]);
+
+export interface ParsedToolEnvelope {
+  ok: boolean;
+  confirmationRequired: boolean;
+  data?: Record<string, unknown>;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+/**
+ * Safely parses an unknown tool execution output into a typed envelope summary for UI rendering.
+ */
+export function parseToolOutputEnvelope(output: unknown): ParsedToolEnvelope | null {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) {
+    return null;
+  }
+  const record = output as Record<string, unknown>;
+  if (record.ok === true) {
+    const data =
+      record.data && typeof record.data === 'object' && !Array.isArray(record.data)
+        ? (record.data as Record<string, unknown>)
+        : undefined;
+    const confirmationRequired = data?.status === 'confirmation_required';
+    return {
+      ok: true,
+      confirmationRequired,
+      data,
+    };
+  }
+  if (record.ok === false) {
+    const errObj =
+      record.error && typeof record.error === 'object' && !Array.isArray(record.error)
+        ? (record.error as Record<string, unknown>)
+        : undefined;
+    return {
+      ok: false,
+      confirmationRequired: false,
+      errorCode: typeof errObj?.code === 'string' ? errObj.code : 'TOOL_ERROR',
+      errorMessage: typeof errObj?.message === 'string' ? errObj.message : 'Tool execution failed.',
+    };
+  }
+  return null;
+}
+
 export const chatTextPartSchema = z
   .object({
     type: z.literal('text'),
