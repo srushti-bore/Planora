@@ -78,7 +78,9 @@ todo-agent/
 │   │       ├── conversations/[id]/route.ts    GET, PATCH, DELETE
 │   │       └── confirmations/[id]/{confirm,cancel}/route.ts
 │   ├── components/
-│   │   ├── tasks/                 TaskList, TaskItem, TaskForm, TaskFilters
+│   │   ├── tasks/                 PlanoraWorkspace, Today/Upcoming, CalendarView (Month/Week/Agenda),
+│   │   │                          TaskList, TaskItem, TaskFormDialog, TaskFilters, SubtaskChecklist,
+│   │   │                          BulkActionBar, ManageOrganizationDialog, TrashView, SettingsView
 │   │   ├── chat/                  ChatPanel, MessageList, MessageInput, ToolCallCard,
 │   │   │                          ConfirmationCard, TracePanel, ConversationSidebar, VoiceButton
 │   │   └── ui/                    Small shared UI pieces (button, dialog, ...)

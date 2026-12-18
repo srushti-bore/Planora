@@ -120,6 +120,9 @@ export function buildTasksUrl(query?: Partial<ListTasksQuery>): string {
   if (query?.dueAfter) {
     params.set('dueAfter', query.dueAfter);
   }
+  if (query?.calendar) {
+    params.set('calendar', query.calendar);
+  }
   if (query?.search && query.search.trim().length > 0) {
     params.set('search', query.search.trim());
   }
@@ -134,6 +137,27 @@ export function buildTasksUrl(query?: Partial<ListTasksQuery>): string {
   }
   const qs = params.toString();
   return qs ? `/api/tasks?${qs}` : '/api/tasks';
+}
+
+export function buildCalendarTasksUrl(query: {
+  dueAfter: string;
+  dueBefore: string;
+  projectId?: string;
+  tagId?: string;
+  status?: ListTasksQuery['status'];
+  priority?: ListTasksQuery['priority'];
+}): string {
+  return buildTasksUrl({
+    dueAfter: query.dueAfter,
+    dueBefore: query.dueBefore,
+    calendar: 'true',
+    projectId: query.projectId || undefined,
+    tagId: query.tagId || undefined,
+    status: query.status,
+    priority: query.priority || undefined,
+    sortBy: 'dueDate',
+    sortOrder: 'asc',
+  });
 }
 
 export async function fetchTasks(url: string): Promise<TaskDto[]> {

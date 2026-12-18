@@ -23,6 +23,7 @@ export const taskSortOrderSchema = z.enum(['asc', 'desc']);
 export type TaskSortOrder = z.infer<typeof taskSortOrderSchema>;
 
 export const UPCOMING_HORIZON_DAYS = 14;
+export const MAX_CALENDAR_RANGE_DAYS = 42;
 export const MAX_BULK_BATCH = 100;
 
 export const taskIdSchema = z.string().uuid('Invalid task ID format');
@@ -114,18 +115,53 @@ export const updateTaskSchema = z
 
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
-export const listTasksQuerySchema = z.object({
-  status: taskStatusFilterSchema.default('all'),
-  priority: taskPrioritySchema.optional(),
-  projectId: z.union([z.literal('unassigned'), projectIdSchema]).optional(),
-  tagId: tagIdSchema.optional(),
-  dueBefore: isoDateTimeSchema.optional(),
-  dueAfter: isoDateTimeSchema.optional(),
-  search: z.string().trim().max(200, 'Search query must be at most 200 characters').optional(),
-  sortBy: taskSortBySchema.default('createdAt'),
-  sortOrder: taskSortOrderSchema.default('desc'),
-  limit: z.coerce.number().int().min(1).max(1000).optional(),
-});
+export const listTasksQuerySchema = z
+  .object({
+    status: taskStatusFilterSchema.default('all'),
+    priority: taskPrioritySchema.optional(),
+    projectId: z.union([z.literal('unassigned'), projectIdSchema]).optional(),
+    tagId: tagIdSchema.optional(),
+    dueBefore: isoDateTimeSchema.optional(),
+    dueAfter: isoDateTimeSchema.optional(),
+    calendar: z.enum(['true', 'false']).optional(),
+    search: z.string().trim().max(200, 'Search query must be at most 200 characters').optional(),
+    sortBy: taskSortBySchema.default('createdAt'),
+    sortOrder: taskSortOrderSchema.default('desc'),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.calendar === 'true') {
+      if (!data.dueAfter || !data.dueBefore) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['dueAfter'],
+          message: 'Calendar queries require both dueAfter and dueBefore bounds',
+        });
+        return;
+      }
+
+      const startMs = Date.parse(data.dueAfter);
+      const endMs = Date.parse(data.dueBefore);
+      if (endMs < startMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['dueBefore'],
+          message: 'Calendar end bound must not precede start bound',
+        });
+        return;
+      }
+
+      // Allow up to 2 hours over 42 * 24h for DST fall-back transitions across the 6-week window.
+      const maxSpanMs = MAX_CALENDAR_RANGE_DAYS * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000;
+      if (endMs - startMs > maxSpanMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['dueBefore'],
+          message: `Calendar query range must not exceed ${MAX_CALENDAR_RANGE_DAYS} days`,
+        });
+      }
+    }
+  });
 
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
 

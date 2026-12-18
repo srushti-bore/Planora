@@ -218,6 +218,8 @@ describe('PlanoraWorkspace UI flows', () => {
         const priority = u.searchParams.get('priority');
         const pId = u.searchParams.get('projectId');
         const tId = u.searchParams.get('tagId');
+        const dueAfter = u.searchParams.get('dueAfter');
+        const dueBefore = u.searchParams.get('dueBefore');
         const filtered = activeTasks.filter((t) => {
           if (search && !t.title.toLowerCase().includes(search)) return false;
           if (status === 'pending' && t.completed) return false;
@@ -226,6 +228,10 @@ describe('PlanoraWorkspace UI flows', () => {
           if (pId === 'unassigned' && t.projectId !== null) return false;
           if (pId && pId !== 'unassigned' && t.projectId !== pId) return false;
           if (tId && !t.tags.some((tg) => tg.id === tId)) return false;
+          if (dueAfter && (!t.dueDate || Date.parse(t.dueDate) < Date.parse(dueAfter)))
+            return false;
+          if (dueBefore && (!t.dueDate || Date.parse(t.dueDate) > Date.parse(dueBefore)))
+            return false;
           return true;
         });
         return jsonResp({ tasks: filtered });
@@ -607,6 +613,42 @@ describe('PlanoraWorkspace UI flows', () => {
       expect(calls.length).toBeGreaterThan(0);
       const body = JSON.parse(calls[0]![1]?.body as string) as { reactivateRuleIds?: string[] };
       expect(body.reactivateRuleIds).toEqual([ruleId2]);
+    });
+  });
+
+  it('navigates to Calendar with grid-cols-4 (4+3) mobile nav, renders materialized scheduled tasks only, and prefills new task due date', async () => {
+    const now = new Date();
+    const todayNoonIso = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 6, 30, 0),
+    ).toISOString();
+
+    activeTasks = [
+      makeTask('ffffffff-ffff-4fff-8fff-000000000001', 'Scheduled Calendar Item', {
+        dueDate: todayNoonIso,
+      }),
+      makeTask('ffffffff-ffff-4fff-8fff-000000000002', 'Hidden Undated Task', {
+        dueDate: null,
+      }),
+    ];
+
+    renderWorkspace('afternoon');
+
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    expect(mobileNav.className).toContain('grid-cols-4');
+    expect(within(mobileNav).getAllByRole('button')).toHaveLength(7);
+
+    fireEvent.click(within(mobileNav).getByRole('button', { name: 'Calendar' }));
+
+    expect(await screen.findByText('Scheduled Calendar Item')).toBeInTheDocument();
+    expect(screen.queryByText('Hidden Undated Task')).not.toBeInTheDocument();
+
+    // Verify GET /api/tasks?calendar=true bounded call was fired
+    await waitFor(() => {
+      const calendarRequests = fetchMock.mock.calls.filter(
+        ([u]) =>
+          typeof u === 'string' && u.startsWith('/api/tasks?') && u.includes('calendar=true'),
+      );
+      expect(calendarRequests.length).toBeGreaterThan(0);
     });
   });
 });

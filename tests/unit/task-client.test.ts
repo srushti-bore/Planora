@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addTaskTagsRequest,
+  buildCalendarTasksUrl,
   buildSubtasksUrl,
   buildTasksUrl,
   buildUpcomingUrl,
@@ -89,6 +90,18 @@ describe('task-client URL builders & REST request helpers', () => {
       }),
     ).toBe(
       '/api/tasks?status=pending&priority=HIGH&projectId=p-1&tagId=tag-1&dueBefore=2026-12-20T00%3A00%3A00.000Z&dueAfter=2026-12-17T00%3A00%3A00.000Z&search=audit&sortBy=dueDate&sortOrder=asc&limit=25',
+    );
+
+    expect(
+      buildCalendarTasksUrl({
+        dueAfter: '2026-11-30T18:30:00.000Z',
+        dueBefore: '2027-01-02T18:29:59.999Z',
+        projectId: 'unassigned',
+        status: 'pending',
+        priority: 'HIGH',
+      }),
+    ).toBe(
+      '/api/tasks?status=pending&priority=HIGH&projectId=unassigned&dueBefore=2027-01-02T18%3A29%3A59.999Z&dueAfter=2026-11-30T18%3A30%3A00.000Z&calendar=true&sortBy=dueDate&sortOrder=asc',
     );
   });
 

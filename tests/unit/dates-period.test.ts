@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   TRASH_RETENTION_DAYS,
   addCalendarDays,
+  buildCalendarGridBounds,
+  formatCalendarDayHeader,
+  formatCalendarHeading,
   formatTaskDueDateTime,
   formatTaskDueTime,
   formatUpcomingDayLabel,
   fromDateTimeLocalInput,
+  getCalendarDefaultDueDate,
   getTimePeriod,
   getTimePeriodMetadata,
   getTrashCutoffDate,
@@ -17,6 +21,7 @@ import {
   getZonedFilterBounds,
   isTaskOverdue,
   isWithinTrashRetention,
+  stepCalendarAnchor,
   toDateTimeLocalInput,
 } from '@/lib/dates';
 
@@ -143,5 +148,41 @@ describe('Time-period and date helpers (Phase 1 UI/UX, FR-UI-004)', () => {
       dueAfter: '2026-12-16T18:30:00.000Z',
       dueBefore: '2026-12-17T18:29:59.999Z',
     });
+  });
+
+  it('computes bounded Calendar Month/Week grids, DST transitions, stepping, and labels (WP-1B-08, DEC-01)', () => {
+    // Feb 2026 starts on Sunday Feb 1 and has 28 days (exact 28-cell grid); Dec 2026 has 35 cells.
+    const feb2026 = buildCalendarGridBounds('2026-02-15', 'month', 'Asia/Kolkata');
+    expect(feb2026.dayKeys).toHaveLength(28);
+    expect(feb2026.startDateKey).toBe('2026-02-01');
+    expect(feb2026.endDateKey).toBe('2026-02-28');
+    expect(feb2026.dueAfter).toBe('2026-01-31T18:30:00.000Z');
+    expect(feb2026.dueBefore).toBe('2026-02-28T18:29:59.999Z');
+
+    // Aug 2026 (31 days starting Saturday Aug 1) uses full 42-day max window without exceeding 42
+    const aug2026 = buildCalendarGridBounds('2026-08-10', 'month', 'Asia/Kolkata');
+    expect(aug2026.dayKeys).toHaveLength(42);
+    expect(aug2026.startDateKey).toBe('2026-07-26');
+    expect(aug2026.endDateKey).toBe('2026-09-05');
+
+    // Week mode across America/New_York 25h Fall-back DST transition (Nov 1, 2026)
+    const dstWeek = buildCalendarGridBounds('2026-11-01', 'week', 'America/New_York');
+    expect(dstWeek.dayKeys).toHaveLength(7);
+    expect(dstWeek.startDateKey).toBe('2026-11-01');
+    expect(dstWeek.endDateKey).toBe('2026-11-07');
+    expect(dstWeek.endExclusive.getTime() - dstWeek.start.getTime()).toBe(
+      (7 * 24 + 1) * 60 * 60 * 1000,
+    );
+
+    // Stepping & formatting
+    expect(stepCalendarAnchor('2026-01-31', 'month', 1)).toBe('2026-02-28');
+    expect(stepCalendarAnchor('2026-01-15', 'month', -1)).toBe('2025-12-15');
+    expect(stepCalendarAnchor('2026-12-18', 'week', 1)).toBe('2026-12-25');
+    expect(formatCalendarHeading(feb2026, 'Asia/Kolkata')).toBe('February 2026');
+    expect(formatCalendarHeading(dstWeek, 'America/New_York')).toContain('Nov 1');
+    expect(formatCalendarDayHeader('2026-12-18', 'Asia/Kolkata')).toBe('Fri, Dec 18');
+    expect(getCalendarDefaultDueDate('2026-12-18', 'Asia/Kolkata')).toBe(
+      '2026-12-18T03:30:00.000Z',
+    );
   });
 });

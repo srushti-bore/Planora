@@ -7,9 +7,13 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { UndoToast } from '@/components/ui/UndoToast';
 import {
+  buildCalendarGridBounds,
   getTimePeriod,
   getTimePeriodMetadata,
+  getZonedDateKey,
   getZonedFilterBounds,
+  stepCalendarAnchor,
+  type CalendarViewMode,
   type TimePeriod,
 } from '@/lib/dates';
 import type { ProjectDto } from '@/validation/project.schema';
@@ -25,6 +29,7 @@ import {
   type UpdateTaskInput,
 } from '@/validation/task.schema';
 import { BulkActionBar } from './BulkActionBar';
+import { CalendarView, DEFAULT_CALENDAR_FILTERS, type CalendarFilterState } from './CalendarView';
 import { ManageOrganizationDialog } from './ManageOrganizationDialog';
 import { getOrganizationColorStyle } from './organization-colors';
 import { QuickAddCard } from './QuickAddCard';
@@ -41,6 +46,7 @@ import { TaskStatsCard } from './TaskStatsCard';
 import { TrashView } from './TrashView';
 import { UpcomingView } from './UpcomingView';
 import {
+  buildCalendarTasksUrl,
   buildTasksUrl,
   buildUpcomingUrl,
   bulkCompleteTasksRequest,
@@ -66,7 +72,7 @@ import {
   updateTaskRequest,
 } from './task-client';
 
-type NavView = 'home' | 'upcoming' | 'tasks' | 'completed' | 'trash' | 'settings';
+type NavView = 'home' | 'upcoming' | 'calendar' | 'tasks' | 'completed' | 'trash' | 'settings';
 type UndoState =
   | { kind: 'single'; task: TaskDto }
   | {
@@ -120,6 +126,27 @@ function NavIcon({ view }: { view: NavView }) {
         />
         <path
           d="M6.8 3v3M13.2 3v3M3.5 8.5h13"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (view === 'calendar') {
+    return (
+      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+        <rect
+          x="3.2"
+          y="4.2"
+          width="13.6"
+          height="12.6"
+          rx="2.2"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M6.5 2.8v2.6M13.5 2.8v2.6M3.2 8.2h13.6M7 11.4h.01M10 11.4h.01M13 11.4h.01M7 14h.01M10 14h.01"
           stroke="currentColor"
           strokeWidth="1.6"
           strokeLinecap="round"
@@ -186,6 +213,7 @@ function NavIcon({ view }: { view: NavView }) {
 const NAV_ITEMS: Array<{ id: NavView; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'upcoming', label: 'Upcoming' },
+  { id: 'calendar', label: 'Calendar' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'completed', label: 'Completed' },
   { id: 'trash', label: 'Trash' },
@@ -206,10 +234,18 @@ export function PlanoraWorkspace({
   const [upcomingProjectId, setUpcomingProjectId] = useState('');
   const [upcomingTagId, setUpcomingTagId] = useState('');
   const [upcomingIncludeCompleted, setUpcomingIncludeCompleted] = useState(false);
+  const [calendarMode, setCalendarMode] = useState<CalendarViewMode>('month');
+  const [calendarAnchorDateKey, setCalendarAnchorDateKey] = useState<string>(() =>
+    getZonedDateKey(new Date(), timeZone),
+  );
+  const [calendarFilters, setCalendarFilters] =
+    useState<CalendarFilterState>(DEFAULT_CALENDAR_FILTERS);
+  const hasChosenCalendarModeRef = useRef(false);
   const debouncedSearch = useDebouncedValue(filters.search, 250);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskDto | null>(null);
+  const [defaultFormDueDate, setDefaultFormDueDate] = useState<string | null>(null);
   const [orgDialogOpen, setOrgDialogOpen] = useState(false);
   const [orgDialogTab, setOrgDialogTab] = useState<'projects' | 'tags'>('projects');
   const [deletingTask, setDeletingTask] = useState<TaskDto | null>(null);
@@ -352,6 +388,35 @@ export function PlanoraWorkspace({
     fetchTrash,
   );
 
+  const todayDateKey = todayQuery.data?.meta.todayDateKey ?? getZonedDateKey(new Date(), timeZone);
+  const calendarBounds = useMemo(
+    () => buildCalendarGridBounds(calendarAnchorDateKey, calendarMode, timeZone),
+    [calendarAnchorDateKey, calendarMode, timeZone],
+  );
+  const calendarUrl = useMemo(
+    () =>
+      buildCalendarTasksUrl({
+        dueAfter: calendarBounds.dueAfter,
+        dueBefore: calendarBounds.dueBefore,
+        projectId: calendarFilters.projectId || undefined,
+        tagId: calendarFilters.tagId || undefined,
+        status: calendarFilters.status,
+        priority: calendarFilters.priority || undefined,
+      }),
+    [
+      calendarBounds.dueAfter,
+      calendarBounds.dueBefore,
+      calendarFilters.priority,
+      calendarFilters.projectId,
+      calendarFilters.status,
+      calendarFilters.tagId,
+    ],
+  );
+  const calendarTasksQuery = useSWR<TaskDto[], TaskClientError>(
+    activeView === 'calendar' ? calendarUrl : null,
+    fetchTasks,
+  );
+
   useEffect(() => {
     if (!undoState) {
       return;
@@ -484,6 +549,15 @@ export function PlanoraWorkspace({
 
   const navigateToView = (view: NavView) => {
     clearSelectionState();
+    if (
+      view === 'calendar' &&
+      !hasChosenCalendarModeRef.current &&
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 767px)').matches
+    ) {
+      setCalendarMode('agenda');
+    }
     setActiveView(view);
   };
 
@@ -790,11 +864,19 @@ export function PlanoraWorkspace({
 
   const openCreateDialog = () => {
     setEditingTask(null);
+    setDefaultFormDueDate(null);
+    setFormOpen(true);
+  };
+
+  const openCreateDialogWithDueDate = (dueDate?: string) => {
+    setEditingTask(null);
+    setDefaultFormDueDate(typeof dueDate === 'string' ? dueDate : null);
     setFormOpen(true);
   };
 
   const openEditDialog = (task: TaskDto) => {
     setEditingTask(task);
+    setDefaultFormDueDate(null);
     setFormOpen(true);
   };
 
@@ -1003,7 +1085,7 @@ export function PlanoraWorkspace({
             </button>
           </div>
 
-          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-3 gap-1.5">
+          <nav aria-label="Mobile navigation" className="mt-2 grid grid-cols-4 gap-1.5">
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
               return (
@@ -1303,6 +1385,40 @@ export function PlanoraWorkspace({
               />
             ) : null}
 
+            {activeView === 'calendar' ? (
+              <CalendarView
+                bounds={calendarBounds}
+                todayDateKey={todayDateKey}
+                timeZone={timeZone}
+                tasks={calendarTasksQuery.data ?? []}
+                projects={projects}
+                tags={tags}
+                filters={calendarFilters}
+                isLoading={calendarTasksQuery.isLoading}
+                errorMessage={activeErrorMessage(calendarTasksQuery.error)}
+                pendingTaskId={pendingTaskId}
+                onModeChange={(nextMode) => {
+                  hasChosenCalendarModeRef.current = true;
+                  setCalendarMode(nextMode);
+                }}
+                onStepPeriod={(delta) =>
+                  setCalendarAnchorDateKey((prev) => stepCalendarAnchor(prev, calendarMode, delta))
+                }
+                onJumpToday={() => setCalendarAnchorDateKey(todayDateKey)}
+                onFiltersChange={setCalendarFilters}
+                onResetFilters={() => setCalendarFilters(DEFAULT_CALENDAR_FILTERS)}
+                onRetry={() => void calendarTasksQuery.mutate()}
+                onCreateRequest={openCreateDialogWithDueDate}
+                onToggleComplete={(task) => void handleToggleComplete(task)}
+                onSkip={(task) => void handleSkipTask(task)}
+                onEdit={openEditDialog}
+                onDelete={openSingleDeleteDialog}
+                onSelectProject={openProjectFilter}
+                onSelectTag={openTagFilter}
+                onTasksChanged={revalidateAll}
+              />
+            ) : null}
+
             {activeView === 'tasks' ? (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--border-color)] bg-[var(--card-bg)] px-5 py-4 shadow-[var(--shadow-card)]">
@@ -1459,9 +1575,11 @@ export function PlanoraWorkspace({
         projects={projects}
         tags={tags}
         defaultProjectId={defaultFormProjectId}
+        defaultDueDate={defaultFormDueDate}
         onClose={() => {
           setFormOpen(false);
           setEditingTask(null);
+          setDefaultFormDueDate(null);
         }}
         onCreate={handleCreate}
         onUpdate={handleUpdate}

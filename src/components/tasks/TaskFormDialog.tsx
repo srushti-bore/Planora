@@ -50,6 +50,7 @@ interface TaskFormDialogProps {
   projects: ProjectDto[];
   tags: TagDto[];
   defaultProjectId?: string;
+  defaultDueDate?: string | null;
   onClose: () => void;
   onCreate: (input: CreateTaskFormInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
@@ -62,6 +63,7 @@ interface TaskFormBodyProps {
   projects: ProjectDto[];
   tags: TagDto[];
   defaultProjectId?: string;
+  defaultDueDate?: string | null;
   onClose: () => void;
   onCreate: (input: CreateTaskFormInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
@@ -149,6 +151,7 @@ function TaskFormBody({
   projects,
   tags,
   defaultProjectId,
+  defaultDueDate,
   onClose,
   onCreate,
   onUpdate,
@@ -160,7 +163,11 @@ function TaskFormBody({
   const [description, setDescription] = useState(task?.description ?? '');
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'MEDIUM');
   const [dueLocal, setDueLocal] = useState(
-    task ? toDateTimeLocalInput(task.dueDate, timeZone) : '',
+    task
+      ? toDateTimeLocalInput(task.dueDate, timeZone)
+      : defaultDueDate
+        ? toDateTimeLocalInput(defaultDueDate, timeZone)
+        : '',
   );
   const [projectId, setProjectId] = useState<string>(task?.projectId ?? defaultProjectId ?? '');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
@@ -829,6 +836,7 @@ export function TaskFormDialog({
   projects,
   tags,
   defaultProjectId,
+  defaultDueDate,
   onClose,
   onCreate,
   onUpdate,
@@ -845,12 +853,13 @@ export function TaskFormDialog({
     >
       {open ? (
         <TaskFormBody
-          key={task?.id ?? `new-${defaultProjectId ?? ''}`}
+          key={task?.id ?? `new-${defaultProjectId ?? ''}-${defaultDueDate ?? ''}`}
           task={task}
           timeZone={timeZone}
           projects={projects}
           tags={tags}
           defaultProjectId={defaultProjectId}
+          defaultDueDate={defaultDueDate}
           onClose={onClose}
           onCreate={onCreate}
           onUpdate={onUpdate}

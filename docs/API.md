@@ -98,6 +98,7 @@ List active (non-trashed) tasks owned by the current user with optional filters,
   - `tagId`: Tag UUID (`WP-1B-03`)
   - `dueBefore`: ISO 8601 datetime with offset (e.g. `2026-12-20T23:59:59.000Z`)
   - `dueAfter`: ISO 8601 datetime with offset
+  - `calendar`: `'true' | 'false'` (`WP-1B-08` — when `'true'`, strictly requires both `dueAfter` and `dueBefore`, validates `dueAfter <= dueBefore`, and rejects spans exceeding `MAX_CALENDAR_RANGE_DAYS = 42` + 2h DST margin with `400 VALIDATION_ERROR`; returns materialized scheduled tasks only per `DEC-01` & `DEC-05`)
   - `search`: Case-insensitive substring matched against `title` and `description` (max 200 chars)
   - `sortBy`: `'createdAt'` (default) | `'dueDate'` | `'priority'`
   - `sortOrder`: `'desc'` (default) | `'asc'`

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_BULK_BATCH,
+  MAX_CALENDAR_RANGE_DAYS,
   UPCOMING_HORIZON_DAYS,
   bulkTaskIdsSchema,
   createTaskSchema,
@@ -93,5 +94,52 @@ describe('Task Zod validation schemas (FR-TASK-008)', () => {
     expect(bulkTaskIdsSchema.safeParse({ taskIds: Array(101).fill(id) }).success).toBe(false);
     expect(bulkTaskIdsSchema.safeParse({ taskIds: ['not-a-uuid'] }).success).toBe(false);
     expect(bulkTaskIdsSchema.safeParse({ taskIds: [id], forceDelete: true }).success).toBe(false);
+  });
+
+  it('enforces 42-day bounded calendar query rules while keeping arbitrary All Tasks filters valid (WP-1B-08)', () => {
+    expect(MAX_CALENDAR_RANGE_DAYS).toBe(42);
+
+    // Valid 42-day DST fall-back span in calendar mode (42d + 1h)
+    expect(
+      listTasksQuerySchema.safeParse({
+        calendar: 'true',
+        dueAfter: '2026-10-25T04:00:00.000Z',
+        dueBefore: '2026-12-06T04:59:59.999Z',
+        sortBy: 'dueDate',
+        sortOrder: 'asc',
+      }).success,
+    ).toBe(true);
+
+    // Reject missing bounds, inverted bounds, and > 42-day calendar window
+    expect(
+      listTasksQuerySchema.safeParse({
+        calendar: 'true',
+        dueAfter: '2026-12-01T00:00:00.000Z',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      listTasksQuerySchema.safeParse({
+        calendar: 'true',
+        dueAfter: '2026-12-15T00:00:00.000Z',
+        dueBefore: '2026-12-01T00:00:00.000Z',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      listTasksQuerySchema.safeParse({
+        calendar: 'true',
+        dueAfter: '2026-11-01T00:00:00.000Z',
+        dueBefore: '2026-12-15T23:59:59.999Z', // 45 days
+      }).success,
+    ).toBe(false);
+
+    // Non-calendar All Tasks queries remain unrestricted for multi-month ranges
+    expect(
+      listTasksQuerySchema.safeParse({
+        dueAfter: '2026-01-01T00:00:00.000Z',
+        dueBefore: '2026-12-31T23:59:59.999Z',
+      }).success,
+    ).toBe(true);
   });
 });

@@ -475,7 +475,7 @@ WP-1B-05 (FR-EXT-003: Today & Upcoming Views)
 
 ### `WP-1B-08`: Calendar View (`FR-EXT-007` — Kanban Excluded)
 
-- **Status:** Final combined plan approved with `PO-1B-07-08-DEC-01` & `PO-1B-07-08-DEC-05` in [WP_1B_07_08_COMBINED_IMPLEMENTATION_PLAN.md](WP_1B_07_08_COMBINED_IMPLEMENTATION_PLAN.md) — **NOT STARTED**, awaiting explicit Product Owner implementation authorization.
+- **Status:** **IMPLEMENTED & PRODUCT OWNER ACCEPTED (`2026-12-18`)** (Approved plan & `PO-1B-07-08-DEC-01` / `DEC-05` implemented across [dates.ts](../src/lib/dates.ts), [task.schema.ts](../src/validation/task.schema.ts), [task-client.ts](../src/components/tasks/task-client.ts), [CalendarView.tsx](../src/components/tasks/CalendarView.tsx), [TaskFormDialog.tsx](../src/components/tasks/TaskFormDialog.tsx), [PlanoraWorkspace.tsx](../src/components/tasks/PlanoraWorkspace.tsx); `0` schema migrations; `86.96%` line coverage across `28` files / `132` tests; `1,000`-task 42-day Calendar benchmark `21.0ms` min / `22.9ms` median / `35.0ms` max standalone & `31.6ms`–`45.3ms` under sequential `test:coverage`; final `14/14` Chrome Product Owner acceptance audit PASS; `TD-TEST-003` and `TD-UI-003` documented in [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md)).
 - **Objective:** Deliver the approved Calendar task view (`D-051`; Kanban explicitly excluded) displaying materialized-only, scheduled-only tasks (`PO-1B-07-08-DEC-01`, `PO-1B-07-08-DEC-05`) integrated with existing filters, projects/tags, `grid-cols-4` (`4 + 3`) mobile navigation, and verified Light/Dark themes (`D-040`).
 - **Included `FR-EXT`:** `FR-EXT-007` (Calendar View).
 - **Prerequisites:** `WP-1B-01`, `WP-1B-02`, `WP-1B-03`, `WP-1B-05`, `WP-1B-07`, `D-051`, `PO-1B-EDGE-06`, `PO-1B-07-08-DEC-01`, `PO-1B-07-08-DEC-05`.
@@ -668,16 +668,16 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
 | `PO-1B-EDGE-07` | Operational numeric bounds (`FR-EXT-001`–`004`)                 | `100` tasks per bulk op, `20` tags per task, `50` subtasks per task, `14`-day Upcoming horizon.                                                                                               | Provisional V1 Default (PO Approved 2026-12-16)           |
 | `PO-1B-EDGE-08` | Zero-dependency coverage verification (`NFR-MAINT-002`)         | Do not add `@vitest/coverage-v8`; verify `>= 80%` service coverage using Node `v24.19.0` `NODE_V8_COVERAGE` with Vitest and service branch/method inspection.                                 | Superseded by `PO-1B-COV-01` (2026-12-17)                 |
 
-### 11.3 Phase 1B Completion Checklist (For Execution After Authorization)
+### 11.3 Phase 1B Completion Checklist (`2026-12-18` — All Work Packages Accepted)
 
-- [x] Core PO decisions (`D-040`, `D-045`–`D-051`) and provisional V1 defaults (`PO-1B-EDGE-01`–`08`) recorded in `SRS.md` §15 and `WP_1B_IMPLEMENTATION_PLAN.md`.
-- [ ] Approved Work Packages (`WP-1B-01` .. `WP-1B-08`) implemented in dependency order without violating `eslint.config.mjs` layer boundaries.
-- [ ] All Drizzle migrations generated via `npm.cmd run db:generate` and applied to both `planora_dev` and `planora_test`.
-- [ ] `docs/ARCHITECTURE.md` and `docs/API.md` updated to reflect all approved schemas and endpoints.
-- [ ] All measurable Acceptance Criteria (`AC-1B-001` .. `AC-1B-024`, including `>= 80%` measurable automated test coverage per `PO-1B-COV-01` / `TD-TEST-002`) verified with passing unit, integration, and browser tests.
-- [ ] `npx.cmd prettier --check`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run test`, `npm.cmd run test:integration`, and `npm.cmd run build` all pass after final edit.
-- [ ] Chrome visual/responsive/accessibility audit completed across `360px`, `768px`, `1024px`, `1440px`, all 4 periods, `System`/`Light`/`Dark`, and `prefers-reduced-motion` with 0 console/network errors.
-- [ ] `docs/PHASES.md`, `docs/TECHNICAL_DEBT.md`, `docs/REPO_MEMORY.md`, and `README.md` (including Versions table) updated, and clean Git checkpoint committed & pushed.
+- [x] Core PO decisions (`D-040`, `D-045`–`D-051`) and provisional V1 defaults (`PO-1B-EDGE-01`–`08`, `PO-1B-05-01`–`02`, `PO-1B-06-01`–`02`, `PO-1B-07-08-DEC-01`–`06`, `PO-1B-COV-01`) recorded in `SRS.md` §15 and `WP_1B_IMPLEMENTATION_PLAN.md`.
+- [x] Approved Work Packages (`WP-1B-01` .. `WP-1B-08`) implemented in dependency order without violating `eslint.config.mjs` layer boundaries.
+- [x] All Drizzle migrations (`0000`–`0004`) generated via `npm.cmd run db:generate` and applied to both `planora_dev` and `planora_test`.
+- [x] `docs/ARCHITECTURE.md` and `docs/API.md` updated to reflect all approved schemas and endpoints.
+- [x] All measurable Acceptance Criteria (`AC-1B-001` .. `AC-1B-024`, including `86.96% >= 80%` measurable automated test coverage per `PO-1B-COV-01` / `TD-TEST-002`) verified with passing unit, integration, and browser tests.
+- [x] `npx.cmd prettier --check`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run test:coverage` (`unit` + `ui` + `agent` + sequential `integration`), and `npm.cmd run build` all pass.
+- [x] Chrome visual/responsive/accessibility audit completed across `360px`, `768px`, `1024px`, `1440px`, `System`/`Light`/`Dark`, and `prefers-reduced-motion` (`14/14` final `WP-1B-08` acceptance checks PASS, 0 unexpected console/network errors).
+- [x] `docs/PHASES.md`, `docs/TECHNICAL_DEBT.md`, `docs/REPO_MEMORY.md`, and `README.md` (including Versions table) updated, and clean Git checkpoint committed & pushed.
 
 ### 11.4 Final Implementation Readiness Audit
 
@@ -693,7 +693,7 @@ In strict compliance with `SRS.md` §§12 & 14, `PHASES.md`, and `AGENTS.md`, th
 | Rollback strategy documented                  | **PASS** | Non-destructive backup + per-migration rollback defined in §9.2.                                                                                                                                                                                                                              |
 | No blocking Product Owner decisions remain    | **PASS** | All 8 core decisions (`D-040`, `D-045`–`D-051`) and all 8 provisional V1 defaults (`PO-1B-EDGE-01`–`08`) are recorded; zero unnecessary dependencies or blockers remain.                                                                                                                      |
 
-### 11.5 Implementation Authorization Gate
+### 11.5 Phase 1B Final Closure Status
 
-**Status: `PHASE 1B READY — AWAITING EXPLICIT IMPLEMENTATION AUTHORIZATION`**  
-All readiness audit criteria pass. Per [AGENTS.md](../AGENTS.md) and [PROCESS.md](PROCESS.md), **Phase 1B implementation has NOT started**; coding begins with `WP-1B-01` as soon as the Product Owner gives separate, explicit authorization to begin implementation.
+**Status: `PHASE 1B COMPLETE — PRODUCT OWNER ACCEPTED (WP-1B-01 THROUGH WP-1B-08, 2026-12-18)`**  
+All eight Phase 1B work packages (`WP-1B-01`–`08`) have been implemented, verified (`86.96%` automated line coverage across `28` test files / `132` tests), browser-audited, and formally accepted by the Product Owner (with documented limitations `TD-TEST-003` and `TD-UI-003` retained in [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md)). Phase 2+ remains unstarted pending explicit Product Owner authorization.
