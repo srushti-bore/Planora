@@ -392,19 +392,25 @@ If an extension is selected, the data model, relevant tools, tests and requireme
 
 ## 5.1 Provider
 
-Google Gemini is the selected initial provider.
+Google Gemini is the **only** supported provider for the current implementation (OpenAI and Anthropic are future integrations only).
 
 Access method: Google AI Studio.
 
-Provider integration MUST use the Vercel AI SDK and a centralized model factory.
+Provider integration MUST use the Vercel AI SDK and a centralized model factory (`src/agent/model.ts`).
+
+All configured Gemini models MUST be verified as eligible for Google's **Free Tier**. Zero paid API calls and **no automatic upgrades to paid-only models** are permitted. If Free-Tier quotas are exhausted across all eligible configured models, AI features MUST become temporarily unavailable with a friendly error.
 
 ## 5.2 Multiple Model Support
 
-The application MUST support multiple Gemini models for different complexity levels.
+The application MUST support multiple Free-Tier-eligible Gemini models mapped to three logical roles:
 
-The system MUST provide automatic model selection based on task complexity.
+- **Fast** (`AI_MODEL_FAST`): default for simple/short queries.
+- **Advanced** (`AI_MODEL_ADVANCED`): selected automatically for higher-complexity prompts/multi-turn context while remaining strictly Free-Tier-eligible.
+- **Fallback** (`AI_MODEL_FALLBACK`): Free-Tier-eligible backup model invoked only on eligible failures.
 
-The exact model identifiers and selection criteria must be verified in Phase 2.
+The system MUST provide automatic model selection based on task complexity (`D-012`).
+
+Candidate Gemini model families (e.g., Flash, Flash-Lite, and Free-Tier preview/standard lineages documented on `ai.google.dev`) are tracked for evaluation, while exact active model identifiers and per-project Free-Tier eligibility (`D-041`) remain **unresolved** pending Google AI Studio validation in `WP-2B`/`WP-2J`.
 
 ## 5.3 Model Fallback
 
@@ -412,10 +418,10 @@ Automatic Gemini model fallback is selected.
 
 Requirements:
 
-1. If the selected model fails, the system SHOULD attempt an eligible backup model.
+1. If the selected model fails, the system SHOULD attempt an eligible Free-Tier backup model (`FALLBACK`). Paid-model fallback is strictly prohibited.
 2. The user MUST be informed when fallback occurs.
 3. The notification SHOULD identify the previous model, backup model and reason.
-4. Rate-limit failures SHOULD trigger a bounded fallback/retry strategy.
+4. Rate-limit and Free-Tier quota failures SHOULD trigger a bounded fallback/retry strategy; if quotas remain exhausted, AI becomes temporarily unavailable with a friendly sanitized error.
 5. Retries MUST be bounded.
 6. If all eligible models fail, a clear error MUST be returned.
 7. Mutating task operations MUST NOT be blindly retried in a way that can duplicate an operation.
@@ -437,7 +443,7 @@ The selected application-level budget policy is:
 
 The application MUST continue to support normal task operations when AI requests are blocked by the budget.
 
-**Important billing limitation:** The ₹25 budget is an application-level estimated usage control. It is not a guaranteed Google billing hard cap. Usage estimates, provider pricing, quotas and actual billing must be validated.
+**Important billing limitation:** The ₹25 budget is an application-level estimated usage control (`APP_TIMEZONE` monthly window). It is not a guaranteed Google billing hard cap or official Google billing record. Estimated INR cost MUST still be computed and recorded from token counts and configured reference rates even when running on Google's Free Tier (never assumed `₹0` merely because the Free Tier is free). Usage estimates, provider pricing, quotas and actual billing must be validated (`D-044`).
 
 ## 5.5 Usage History
 
@@ -454,11 +460,11 @@ Users must be able to:
 - Delete an individual usage record.
 - Delete all usage records.
 
-Delete-all MUST require confirmation.
+Delete-all MUST require explicit user confirmation (enforced via `confirm: true` validation and UI `ConfirmDialog` in Phase 2, distinct from Phase 6 `pending_actions` agent confirmations).
 
 ## 5.6 Monthly Reset
 
-The monthly budget counter MUST reset automatically at the beginning of a new budget month.
+The monthly budget counter MUST reset automatically at the beginning of a new budget month in `APP_TIMEZONE`.
 
 AI requests may resume after the reset, subject to provider availability and remaining configuration.
 
@@ -544,13 +550,19 @@ All timestamps MUST be stored in UTC using PostgreSQL `timestamptz`.
 
 ## 8.1 Database Entities
 
-| Entity            | Purpose                             | Phase   |
-| ----------------- | ----------------------------------- | ------- |
-| `tasks`           | Task information                    | Phase 0 |
-| `conversations`   | Conversation metadata               | Phase 5 |
-| `messages`        | User, assistant and tool messages   | Phase 5 |
-| `pending_actions` | Destructive-operation confirmations | Phase 6 |
-| `tool_call_logs`  | Tool execution traces               | Phase 6 |
+| Entity             | Purpose                             | Phase    |
+| ------------------ | ----------------------------------- | -------- |
+| `tasks`            | Task information                    | Phase 0  |
+| `projects`         | Task projects (`D-045`)             | Phase 1B |
+| `tags`             | Task tags (`D-045`)                 | Phase 1B |
+| `task_tags`        | Task-tag associations (`D-045`)     | Phase 1B |
+| `task_subtasks`    | Flat task checklists (`D-046`)      | Phase 1B |
+| `recurrence_rules` | Recurring task templates (`D-050`)  | Phase 1B |
+| `usage_records`    | AI token & INR budget tracking      | Phase 2  |
+| `conversations`    | Conversation metadata               | Phase 5  |
+| `messages`         | User, assistant and tool messages   | Phase 5  |
+| `pending_actions`  | Destructive-operation confirmations | Phase 6  |
+| `tool_call_logs`   | Tool execution traces               | Phase 6  |
 
 ## 8.2 Task Entity
 
@@ -588,7 +600,7 @@ Fields:
 
 ## 8.5 Additional Data
 
-The exact schemas for usage records and any future memory entities must be documented in the architecture and database design before their implementation.
+The `usage_records` schema is specified in [ARCHITECTURE.md](ARCHITECTURE.md) §5 (`WP-2A` / `TD-SPEC-002`) prior to `WP-2D` Drizzle schema and migration implementation. Any future memory entities must likewise be documented in the architecture and database design before their implementation.
 
 ---
 
@@ -617,10 +629,11 @@ Planora/
 │   ├── SECURITY.md
 │   ├── EVALS.md
 │   ├── API.md
+│   ├── reports/
 │   └── adr/
 │
 ├── drizzle/
-│   └── migrations/
+│   └── *.sql
 │
 ├── scripts/
 │   ├── agent-cli.ts
@@ -631,6 +644,8 @@ Planora/
 │   ├── app/
 │   │   ├── layout.tsx
 │   │   ├── page.tsx
+│   │   ├── chat-test/
+│   │   │   └── page.tsx
 │   │   ├── globals.css
 │   │   │
 │   │   └── api/
@@ -646,6 +661,11 @@ Planora/
 │   │       │
 │   │       ├── chat/
 │   │       │   └── route.ts
+│   │       │
+│   │       ├── usage/
+│   │       │   ├── route.ts
+│   │       │   └── [id]/
+│   │       │       └── route.ts
 │   │       │
 │   │       ├── conversations/
 │   │       │   ├── route.ts
@@ -666,31 +686,43 @@ Planora/
 │   │
 │   ├── agent/
 │   │   ├── tools/
-│   │   ├── prompts/
-│   │   ├── context/
-│   │   ├── model-factory.ts
-│   │   └── agent-runner.ts
+│   │   ├── prompts.ts
+│   │   ├── context.ts
+│   │   ├── result.ts
+│   │   ├── model.ts
+│   │   ├── run-chat.ts
+│   │   └── run-agent.ts
 │   │
 │   ├── services/
-│   │   ├── task-service.ts
-│   │   └── conversation-service.ts
+│   │   ├── task.service.ts
+│   │   ├── usage.service.ts
+│   │   ├── conversation.service.ts
+│   │   └── confirmation.service.ts
 │   │
 │   ├── repositories/
-│   │   ├── task-repository.ts
-│   │   └── conversation-repository.ts
+│   │   ├── task.repository.ts
+│   │   ├── usage.repository.ts
+│   │   ├── conversation.repository.ts
+│   │   ├── confirmation.repository.ts
+│   │   └── tool-call-log.repository.ts
 │   │
 │   ├── db/
-│   │   ├── index.ts
-│   │   └── schema/
+│   │   ├── client.ts
+│   │   └── schema.ts
 │   │
 │   ├── validation/
+│   │   ├── task.schema.ts
+│   │   ├── chat.schema.ts
+│   │   ├── usage.schema.ts
+│   │   └── conversation.schema.ts
 │   │
 │   └── lib/
 │       ├── env.ts
 │       ├── errors.ts
+│       ├── http.ts
 │       ├── logger.ts
 │       ├── current-user.ts
-│       └── date.ts
+│       └── dates.ts
 │
 └── tests/
     ├── unit/
@@ -723,17 +755,17 @@ Optional or future folders MUST NOT be treated as authorization to implement the
 
 ## 9.3 Requirement-to-Phase Mapping
 
-| Requirements                               | Phase    |
-| ------------------------------------------ | -------- |
-| Foundation, health endpoint, initial setup | Phase 0  |
-| FR-TASK and FR-UI-001 to 007               | Phase 1  |
-| Approved FR-EXT extensions                 | Phase 1B |
-| FR-AGENT-001, 008, 011, 012 — no tools yet | Phase 2  |
-| FR-AGENT-002 to 007 and FR-TOOL-001 to 003 | Phase 3  |
-| FR-UI-008 and FR-CHAT-001 to 003, 006      | Phase 4  |
-| FR-CONV and FR-CHAT-005                    | Phase 5  |
-| FR-SAFE, FR-TOOL-004, FR-CHAT-004 and 007  | Phase 6  |
-| FR-VOICE                                   | Phase 7  |
+| Requirements                                                        | Phase    |
+| ------------------------------------------------------------------- | -------- |
+| Foundation, health endpoint, initial setup                          | Phase 0  |
+| FR-TASK and FR-UI-001 to 007                                        | Phase 1  |
+| Approved FR-EXT extensions                                          | Phase 1B |
+| FR-AGENT-001, 006, 008, 009, 011, 012, SRS §§5.1–5.6 — no tools yet | Phase 2  |
+| FR-AGENT-002 to 007 and FR-TOOL-001 to 003                          | Phase 3  |
+| FR-UI-008 and FR-CHAT-001 to 003, 006                               | Phase 4  |
+| FR-CONV and FR-CHAT-005                                             | Phase 5  |
+| FR-SAFE, FR-TOOL-004, FR-CHAT-004 and 007                           | Phase 6  |
+| FR-VOICE                                                            | Phase 7  |
 
 ---
 
@@ -779,7 +811,15 @@ Optional or future folders MUST NOT be treated as authorization to implement the
 | POST   | `/api/confirmations/:id/confirm` | Confirm pending action |
 | POST   | `/api/confirmations/:id/cancel`  | Cancel pending action  |
 
-Additional usage-management endpoints must be designed in the architecture/API documentation before implementation.
+## 10.6 AI Usage Management (Phase 2)
+
+| Method | Endpoint         | Purpose                                                             |
+| ------ | ---------------- | ------------------------------------------------------------------- |
+| GET    | `/api/usage`     | Retrieve `APP_TIMEZONE` monthly budget summary and usage history    |
+| DELETE | `/api/usage/:id` | Delete a single finalized usage record                              |
+| DELETE | `/api/usage`     | Delete all finalized usage records (requires `{ "confirm": true }`) |
+
+Detailed request/response schemas and error contracts are documented in [API.md](API.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -959,59 +999,74 @@ Agent Mode requires internet access to communicate with Gemini.
 
 The following register distinguishes confirmed decisions from recommendations and unresolved items.
 
-| ID    | Decision                                                                                                            | Status                                                |
-| ----- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| D-001 | Next.js App Router and TypeScript                                                                                   | Confirmed                                             |
-| D-002 | PostgreSQL as database                                                                                              | Confirmed                                             |
-| D-003 | Drizzle ORM                                                                                                         | Confirmed                                             |
-| D-004 | Vercel AI SDK                                                                                                       | Confirmed                                             |
-| D-005 | Native local PostgreSQL; no Docker                                                                                  | Confirmed                                             |
-| D-006 | Classic Mode and Agent Mode share TaskService                                                                       | Confirmed                                             |
-| D-007 | Seven predefined task tools                                                                                         | Confirmed                                             |
-| D-008 | Destructive action confirmation using `pending_actions`                                                             | Confirmed                                             |
-| D-009 | SWR for client data fetching                                                                                        | Selected in original SRS                              |
-| D-010 | Gemini via Google AI Studio                                                                                         | Confirmed                                             |
-| D-011 | Multiple Gemini models                                                                                              | Confirmed                                             |
-| D-012 | Automatic model selection                                                                                           | Confirmed                                             |
-| D-013 | Automatic Gemini fallback                                                                                           | Confirmed                                             |
-| D-014 | Notify user when fallback occurs                                                                                    | Confirmed                                             |
-| D-015 | Avoid blind retries for mutating operations                                                                         | Confirmed                                             |
-| D-016 | No daily AI budget limit                                                                                            | Confirmed                                             |
-| D-017 | Monthly AI application budget of ₹25                                                                                | Confirmed                                             |
-| D-018 | Warning at 80% usage                                                                                                | Confirmed                                             |
-| D-019 | Block AI requests at 100% budget                                                                                    | Confirmed                                             |
-| D-020 | Classic Mode continues after AI budget exhaustion                                                                   | Confirmed                                             |
-| D-021 | Monthly automatic budget reset                                                                                      | Confirmed                                             |
-| D-022 | Basic AI usage history                                                                                              | Confirmed                                             |
-| D-023 | Retain usage history until manually deleted                                                                         | Confirmed                                             |
-| D-024 | Individual usage record deletion                                                                                    | Confirmed                                             |
-| D-025 | Delete-all usage history with confirmation                                                                          | Confirmed                                             |
-| D-026 | English UI                                                                                                          | Confirmed                                             |
-| D-027 | Adaptive agent response language                                                                                    | Confirmed                                             |
-| D-028 | Light and Dark themes                                                                                               | Confirmed                                             |
-| D-029 | Follow operating-system theme by default                                                                            | Confirmed                                             |
-| D-030 | Task-focused dashboard                                                                                              | Recommended                                           |
-| D-031 | Automatic voice playback                                                                                            | Confirmed                                             |
-| D-032 | Manual voice Play control                                                                                           | Confirmed                                             |
-| D-033 | Push-to-Talk and Continuous Listening                                                                               | Confirmed                                             |
-| D-034 | Microphone access after explicit permission                                                                         | Confirmed                                             |
-| D-035 | Manual transcript review                                                                                            | Confirmed                                             |
-| D-036 | Optional automatic voice sending, default OFF                                                                       | Confirmed                                             |
-| D-037 | Best available language/accent voice matching                                                                       | Confirmed as a preference, subject to browser support |
-| D-038 | Conversation retention until manual deletion                                                                        | Confirmed                                             |
-| D-039 | Selective long-term memory                                                                                          | Recommended, not finalized                            |
-| D-040 | Manual theme override (`System` / `Light` / `Dark`; `FR-EXT-007`)                                                   | Confirmed                                             |
-| D-041 | Exact Gemini model identifiers                                                                                      | Pending Phase 2 technical validation                  |
-| D-042 | History summarization                                                                                               | Optional, not required for initial release            |
-| D-043 | Final long-term memory creation and retention policy                                                                | Pending                                               |
-| D-044 | Exact AI usage cost estimation and provider billing validation                                                      | Pending technical validation                          |
-| D-045 | Phase 1B organization (`FR-EXT-001`): Projects + Tags; no separate Categories                                       | Confirmed                                             |
-| D-046 | Phase 1B subtasks (`FR-EXT-002`): Flat checklist (1 nesting level); auto-complete parent when all subtasks complete | Confirmed                                             |
-| D-047 | Phase 1B Home view (`FR-EXT-003`): Show today's due tasks; keep undated tasks in a separate section                 | Confirmed                                             |
-| D-048 | Phase 1B bulk deletion (`FR-EXT-004`): Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6         | Confirmed                                             |
-| D-049 | Phase 1B trash retention (`FR-EXT-005`): 30-day soft-delete retention policy                                        | Confirmed                                             |
-| D-050 | Phase 1B recurrence (`FR-EXT-006`): Generate next occurrence when current task is completed                         | Confirmed                                             |
-| D-051 | Phase 1B view (`FR-EXT-007`): Calendar view selected; Kanban excluded                                               | Confirmed                                             |
+| ID    | Decision                                                                                                                                            | Status                                                                                                                    |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| D-001 | Next.js App Router and TypeScript                                                                                                                   | Confirmed                                                                                                                 |
+| D-002 | PostgreSQL as database                                                                                                                              | Confirmed                                                                                                                 |
+| D-003 | Drizzle ORM                                                                                                                                         | Confirmed                                                                                                                 |
+| D-004 | Vercel AI SDK                                                                                                                                       | Confirmed                                                                                                                 |
+| D-005 | Native local PostgreSQL; no Docker                                                                                                                  | Confirmed                                                                                                                 |
+| D-006 | Classic Mode and Agent Mode share TaskService                                                                                                       | Confirmed                                                                                                                 |
+| D-007 | Seven predefined task tools                                                                                                                         | Confirmed                                                                                                                 |
+| D-008 | Destructive action confirmation using `pending_actions`                                                                                             | Confirmed                                                                                                                 |
+| D-009 | SWR for client data fetching                                                                                                                        | Selected in original SRS                                                                                                  |
+| D-010 | Gemini via Google AI Studio                                                                                                                         | Confirmed                                                                                                                 |
+| D-011 | Multiple Gemini models                                                                                                                              | Confirmed                                                                                                                 |
+| D-012 | Automatic model selection                                                                                                                           | Confirmed                                                                                                                 |
+| D-013 | Automatic Gemini fallback                                                                                                                           | Confirmed                                                                                                                 |
+| D-014 | Notify user when fallback occurs                                                                                                                    | Confirmed                                                                                                                 |
+| D-015 | Avoid blind retries for mutating operations                                                                                                         | Confirmed                                                                                                                 |
+| D-016 | No daily AI budget limit                                                                                                                            | Confirmed                                                                                                                 |
+| D-017 | Monthly AI application budget of ₹25                                                                                                                | Confirmed                                                                                                                 |
+| D-018 | Warning at 80% usage                                                                                                                                | Confirmed                                                                                                                 |
+| D-019 | Block AI requests at 100% budget                                                                                                                    | Confirmed                                                                                                                 |
+| D-020 | Classic Mode continues after AI budget exhaustion                                                                                                   | Confirmed                                                                                                                 |
+| D-021 | Monthly automatic budget reset                                                                                                                      | Confirmed                                                                                                                 |
+| D-022 | Basic AI usage history                                                                                                                              | Confirmed                                                                                                                 |
+| D-023 | Retain usage history until manually deleted                                                                                                         | Confirmed                                                                                                                 |
+| D-024 | Individual usage record deletion                                                                                                                    | Confirmed                                                                                                                 |
+| D-025 | Delete-all usage history with confirmation                                                                                                          | Confirmed                                                                                                                 |
+| D-026 | English UI                                                                                                                                          | Confirmed                                                                                                                 |
+| D-027 | Adaptive agent response language                                                                                                                    | Confirmed                                                                                                                 |
+| D-028 | Light and Dark themes                                                                                                                               | Confirmed                                                                                                                 |
+| D-029 | Follow operating-system theme by default                                                                                                            | Confirmed                                                                                                                 |
+| D-030 | Task-focused dashboard                                                                                                                              | Recommended                                                                                                               |
+| D-031 | Automatic voice playback                                                                                                                            | Confirmed                                                                                                                 |
+| D-032 | Manual voice Play control                                                                                                                           | Confirmed                                                                                                                 |
+| D-033 | Push-to-Talk and Continuous Listening                                                                                                               | Confirmed                                                                                                                 |
+| D-034 | Microphone access after explicit permission                                                                                                         | Confirmed                                                                                                                 |
+| D-035 | Manual transcript review                                                                                                                            | Confirmed                                                                                                                 |
+| D-036 | Optional automatic voice sending, default OFF                                                                                                       | Confirmed                                                                                                                 |
+| D-037 | Best available language/accent voice matching                                                                                                       | Confirmed as a preference, subject to browser support                                                                     |
+| D-038 | Conversation retention until manual deletion                                                                                                        | Confirmed                                                                                                                 |
+| D-039 | Selective long-term memory                                                                                                                          | Recommended, not finalized                                                                                                |
+| D-040 | Manual theme override (`System` / `Light` / `Dark`; `FR-EXT-007`)                                                                                   | Confirmed                                                                                                                 |
+| D-041 | Exact Gemini model identifiers (`FAST` / `ADVANCED` / `FALLBACK`)                                                                                   | OPEN (`VERIFIED_FREE_TIER_MODELS = []`, fail-closed; carried forward past `2026-12-18` Phase 2 PO acceptance)             |
+| D-042 | History summarization                                                                                                                               | Optional, not required for initial release                                                                                |
+| D-043 | Final long-term memory creation and retention policy                                                                                                | Pending                                                                                                                   |
+| D-044 | Exact AI usage cost estimation and provider billing validation                                                                                      | Confirmed (PO Approved `2026-12-18`: ₹85/USD configurable estimate + conservative rate defaults; app-level estimate only) |
+| D-045 | Phase 1B organization (`FR-EXT-001`): Projects + Tags; no separate Categories                                                                       | Confirmed                                                                                                                 |
+| D-046 | Phase 1B subtasks (`FR-EXT-002`): Flat checklist (1 nesting level); auto-complete parent when all subtasks complete                                 | Confirmed                                                                                                                 |
+| D-047 | Phase 1B Home view (`FR-EXT-003`): Show today's due tasks; keep undated tasks in a separate section                                                 | Confirmed                                                                                                                 |
+| D-048 | Phase 1B bulk deletion (`FR-EXT-004`): Bulk Move-to-Trash only; permanent bulk deletion deferred to Phase 6                                         | Confirmed                                                                                                                 |
+| D-049 | Phase 1B trash retention (`FR-EXT-005`): 30-day soft-delete retention policy                                                                        | Confirmed                                                                                                                 |
+| D-050 | Phase 1B recurrence (`FR-EXT-006`): Generate next occurrence when current task is completed                                                         | Confirmed                                                                                                                 |
+| D-051 | Phase 1B view (`FR-EXT-007`): Calendar view selected; Kanban excluded                                                                               | Confirmed                                                                                                                 |
+| D-052 | Phase 2 AI provider (`SRS` §5.1): Gemini via Google AI Studio only; OpenAI/Anthropic deferred                                                       | Confirmed                                                                                                                 |
+| D-053 | Phase 2 Free-Tier-only policy (`SRS` §§5.1–5.3): Three roles (`FAST`/`ADVANCED`/`FALLBACK`), zero paid calls, no paid upgrades                      | Confirmed                                                                                                                 |
+| D-054 | Phase 2 budget & INR estimation (`SRS` §§5.4–5.6): ₹25/mo ceiling (₹20 warn, ₹25 block, `APP_TIMEZONE` reset), non-zero estimates even on Free Tier | Confirmed                                                                                                                 |
+| D-055 | Phase 2 temporary chat UI (`PHASES.md`): Dedicated `/chat-test` route; `/` workspace untouched until Phase 4                                        | Confirmed                                                                                                                 |
+| D-056 | Phase 2 usage deletion confirmation (`SRS` §5.5): `{ "confirm": true }` + `ConfirmDialog` (separate from Phase 6 `pending_actions`)                 | Confirmed                                                                                                                 |
+
+### Phase 2 Decision Records (Product Owner Approved — 2026-12-18, `WP-2A`)
+
+| ID      | Requirement                      | Decision                                                                                                          | Rationale                                                                                                                           | Approval               |
+| ------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `D-052` | `SRS` §5.1, `FR-AGENT-008`       | Google Gemini via Google AI Studio is the sole v1 provider; OpenAI and Anthropic are future integrations only     | Keeps Phase 2 implementation focused on one verified SDK/provider factory (`src/agent/model.ts`) without multi-vendor churn.        | Product Owner Approved |
+| `D-053` | `SRS` §§5.2–5.3, `TD-SPEC-001`   | Three Free-Tier-verified roles (`FAST`, `ADVANCED`, `FALLBACK`); zero paid calls; no automatic paid upgrades      | Guarantees zero unexpected billing while testing complexity routing, bounded fallback, and quota-exhaustion UX.                     | Product Owner Approved |
+| `D-054` | `SRS` §§5.4–5.6, `TD-SPEC-002`   | Retain ₹25/mo ceiling (₹20 warn / ₹25 race-safe hard block, `APP_TIMEZONE` reset); estimate INR even on Free Tier | Exercises full cost-control and usage-history pipelines deterministically; prevents aborted/concurrent requests from bypassing cap. | Product Owner Approved |
+| `D-055` | `PHASES.md` Phase 2, `FR-UI-008` | Temporary Phase 2 streaming chat & usage test UI uses `/chat-test`; existing `/` workspace remains untouched      | Preserves completed Phase 1B Classic workspace stability until Phase 4 introduces the split Tasks + Chat layout.                    | Product Owner Approved |
+| `D-056` | `SRS` §5.5, `D-025`              | `DELETE /api/usage` requires `{ "confirm": true }` + `ConfirmDialog` (distinct from Phase 6 `pending_actions`)    | Enforces `D-025` delete-all safety in code during Phase 2 without prematurely introducing Phase 6 agent confirmation tables.        | Product Owner Approved |
 
 ### Phase 1B Decision Records (Product Owner Approved — 2026-12-16)
 

@@ -36,6 +36,13 @@
       "when": 1797528168752,
       "tag": "0004_flashy_karnak",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797580942431,
+      "tag": "0005_silly_wiccan",
+      "breakpoints": true
     }
   ]
 }

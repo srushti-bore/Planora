@@ -77,19 +77,39 @@ Overview:
 
 ## Phase 2: Model integration
 
-**Goal:** talk to an LLM from the server with streaming. No tools yet.
-**Covers:** FR-AGENT-001, 008, 011, 012.
+**Goal:** talk to Google Gemini (Google AI Studio, Free-Tier-only) from the server with streaming, multi-model selection/fallback, and ₹25/month estimated budget tracking. **No task tools yet.**
+**Covers:** `FR-AGENT-001`, `006`, `008`, `009`, `011`, `012`, `SRS.md` §§5.1–5.6 (`D-010`–`D-025`, `D-041`, `D-044`, `D-052`–`D-056`), `NFR-PERF-002`, `NFR-REL-001`, `NFR-COST-001`, `NFR-OBS-001`, `NFR-TEST-001`.
 
-- [ ] Install AI SDK and the provider package(s); check docs for the installed version
-- [ ] `agent/model.ts` provider factory driven by `AI_PROVIDER` and `AI_MODEL`
-- [ ] `agent/prompts.ts` with a basic system prompt including date, time, timezone
-- [ ] `POST /api/chat` streaming response (no persistence yet; client sends messages)
-- [ ] Minimal temporary chat page to test streaming
-- [ ] Friendly error handling for missing key, provider failure, timeout
-- [ ] Tests with a mocked model (no network); one `tests/live` smoke test
-- [ ] Decide default provider/model (SRS D-4) and note it in README
+### Phase 2 Checklist
 
-**Done when:** the chat page streams a reply from the real model; tests with the mocked model pass; a missing or wrong key shows a friendly error and no secrets in logs.
+- [x] Install AI SDK and the provider package(s); check docs for the installed version (`ai@7.1.14`, `@ai-sdk/google@4.0.145`, `@ai-sdk/react@4.0.210`)
+- [x] `agent/model.ts` Free-Tier Gemini provider factory driven by `AI_PROVIDER` (`google`) and role env vars (`AI_MODEL_FAST`, `AI_MODEL_ADVANCED`, `AI_MODEL_FALLBACK`, optional `AI_MODEL`) with complexity selection & bounded fallback (no paid upgrades)
+- [x] `agent/prompts.ts` with a basic system prompt including current date, time, `APP_TIMEZONE`, adaptive English/Hinglish/Hindi instruction, and untrusted-data framing
+- [x] `usage_records` schema, Drizzle migration (`0005_silly_wiccan.sql`, `planora_test` -> `planora_dev`), concurrency-safe ₹25/month budget enforcement (`₹20` warn / `₹25` block / `APP_TIMEZONE` reset), and `/api/usage*` endpoints (including confirmed delete-all)
+- [x] `POST /api/chat` streaming response (`run-chat.ts`, no conversation DB persistence yet; client sends messages)
+- [x] Minimal temporary chat page at `/chat-test` to test streaming, fallback notices, budget warnings/blocks, and usage history (`/` workspace untouched)
+- [x] Friendly error handling for missing key, free-tier quota exhaustion, provider failure, timeout, and ₹25 budget block
+- [x] Tests with a mocked model (no network), failure/security/concurrency tests (`39/39` files, `179/179` tests, `87.76%` line coverage), and one manual `tests/live` smoke guard
+- [ ] Validate and finalize live Free-Tier Gemini model IDs (`SRS` `D-041`: retained **OPEN** with `VERIFIED_FREE_TIER_MODELS` fail-closed `[]` pending Google AI Studio Free-Tier eligibility verification and separate authorization); `D-044` approved (`2026-12-18`) at `₹85/USD` + conservative model estimation defaults as application-level estimates only
+
+### Phase 2 Work-Package Sequence (`WP-2A`–`WP-2J`, One WP at a Time with PO Gate)
+
+| WP      | Name                                    | Scope & Requirement Traceability                                                                                                                                                                                                                                                                            | Status                                          |
+| ------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `WP-2A` | Architecture and specification closure  | `TD-SPEC-001`, `TD-SPEC-002`, `TD-DOC-001`, `TD-DOC-003`, `D-041`, `D-044`, `D-052`–`D-056`, `SRS` §§8.5 & 10.5 (`ARCHITECTURE.md`, `API.md`, `SRS.md`, `PHASES.md`, `TECHNICAL_DEBT.md`)                                                                                                                   | `[x]` PO Accepted (`2026-12-18`, `D-041` OPEN)  |
+| `WP-2B` | AI SDK and provider foundation          | `D-004`, `D-010`, `D-052`, `FR-AGENT-008`, `AGENTS.md` (`ai@7.1.14`, `@ai-sdk/google@4.0.145`, `@ai-sdk/react@4.0.210`, `env.ts` & `.env.example`, `src/agent/provider.ts`)                                                                                                                                 | `[x]` PO Accepted (`2026-12-18`, `D-041` OPEN)  |
+| `WP-2C` | Model registry and factory              | `D-011`–`D-015`, `D-041`, `D-053`, `SRS` §§5.2–5.3 (`src/agent/model.ts`: `FAST`/`ADVANCED`/`FALLBACK` roles, complexity routing, Free-Tier-only guard, 1-hop fallback, mocked-provider unit tests)                                                                                                         | `[x]` PO Accepted (`2026-12-18`, `D-041` OPEN)  |
+| `WP-2D` | AI usage database foundation            | `D-022`–`D-023`, `SRS` §§5.4–5.5 & §8.5 (`usage_records` in `src/db/schema.ts`, `drizzle/0005_silly_wiccan.sql` `planora_test` -> `planora_dev`, `src/repositories/usage.repository.ts`, `user_id` isolation tests)                                                                                         | `[x]` PO Accepted (`2026-12-18`)                |
+| `WP-2E` | Cost and budget management              | `D-016`–`D-025`, `D-044`, `D-054`, `D-056`, `NFR-COST-001`, `NFR-REL-002`, `SRS` §10.5 (`usage.schema.ts`, `usage.service.ts` with `pg_advisory_xact_lock` + `IN_PROGRESS` reserve, INR estimation, `APP_TIMEZONE` monthly reset, `GET /api/usage`, `DELETE /api/usage/:id`, confirmed `DELETE /api/usage`) | `[x]` PO Accepted (`2026-12-18`, `D-044` appr.) |
+| `WP-2F` | Streaming API contract                  | `FR-AGENT-001`, `FR-AGENT-011`, `FR-AGENT-012`, `D-014`, `D-018`–`D-019`, `ARCHITECTURE.md` §§8–9 (`chat.schema.ts`, `chat-contract.ts`, `BudgetExceededError` `429 BUDGET_EXCEEDED`, UI message stream + `data-model-fallback`/`data-budget-warning` contract tests)                                       | `[x]` PO Accepted (`2026-12-18`)                |
+| `WP-2G` | Chat backend integration                | `FR-AGENT-001`, `006`, `009`, `011`, `012`, `FR-SAFE-004`/`005`, `NFR-PERF-002`, `NFR-OBS-001` (`src/agent/prompts.ts`, `src/agent/run-chat.ts`, `POST /api/chat` wiring budget, fallback, `ESTIMATED_FALLBACK` on missing usage, sanitized logs)                                                           | `[x]` PO Accepted (`2026-12-18`)                |
+| `WP-2H` | Temporary chat interface (`/chat-test`) | `PHASES.md` Phase 2, `D-014`, `D-018`–`D-020`, `D-024`–`D-025`, `D-055`–`D-056`, `T9` XSS safety (`src/app/chat-test/page.tsx`, `src/components/chat/*` `useChat`, fallback/budget banners, usage delete UI with `ConfirmDialog`, `/` untouched)                                                            | `[x]` PO Accepted (`2026-12-18`)                |
+| `WP-2I` | Reliability and security testing        | `NFR-REL-001`, `NFR-TEST-001`, `SECURITY.md` `T5`–`T7` (`tests/agent/reliability-security.test.ts`, `tests/integration/budget-concurrency.test.ts`, `tests/live/gemini-smoke.test.ts`, `87.76%` line coverage, Chrome DevTools `360px`–`1440px` Light/Dark audit)                                           | `[x]` PO Accepted (`2026-12-18`, `D-041` OPEN)  |
+| `WP-2J` | Final integration and acceptance audit  | `NFR-MAINT-001`/`002` (`>= 80%`), `PHASES.md` Done-when, `PROCESS.md` §4 (`vitest.config.mts`, `README.md`, `PHASES.md`, `TECHNICAL_DEBT.md`, `REPO_MEMORY.md`, `Planora_WP-2J_Phase2_Final_Audit_Report.md`)                                                                                               | `[x]` PO Accepted (`2026-12-18`, `D-041` OPEN)  |
+
+**Phase 2 PO Closure (`2026-12-18`):** **ACCEPTED BY PRODUCT OWNER** (`WP-2A` through `WP-2J` accepted; `D-044` approved at `₹85/USD` as an application-level estimate; **`D-041` retained OPEN** with `VERIFIED_FREE_TIER_MODELS` empty and fail-closed). See [`docs/reports/Planora_WP-2J_Phase2_Final_Audit_Report.md`](reports/Planora_WP-2J_Phase2_Final_Audit_Report.md). Git commits and Phase 3 require separate PO authorization.
+
+**Done when:** `/chat-test` streams a reply from the real Free-Tier Gemini model; tests with the mocked model pass; budget enforcement (`₹20` warn / `₹25` block) works with Classic Mode `/` unaffected; a missing/wrong key or exhausted Free-Tier quota shows a friendly error with no paid upgrades and no secrets in logs.
 
 ---
 

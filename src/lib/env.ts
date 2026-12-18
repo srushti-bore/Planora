@@ -24,8 +24,14 @@ export const envSchema = z.object({
     .refine(isPostgresUrl, 'DATABASE_URL_TEST must be a PostgreSQL connection URL')
     .optional(),
   AI_PROVIDER: z.enum(['google']).default('google'),
-  AI_MODEL: z.string().default(''),
-  GEMINI_API_KEY: z.string().default(''),
+  AI_MODEL: z.string().trim().default(''),
+  AI_MODEL_FAST: z.string().trim().default(''),
+  AI_MODEL_ADVANCED: z.string().trim().default(''),
+  AI_MODEL_FALLBACK: z.string().trim().default(''),
+  GEMINI_API_KEY: z.string().trim().default(''),
+  AI_MONTHLY_BUDGET_INR: z.coerce.number().positive().default(25),
+  AI_BUDGET_WARN_PCT: z.coerce.number().min(1).max(99).default(80),
+  AI_USD_TO_INR_RATE: z.coerce.number().positive().default(85),
   APP_TIMEZONE: z
     .string()
     .min(1)

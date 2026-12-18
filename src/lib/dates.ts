@@ -569,3 +569,27 @@ export function getCalendarDefaultDueDate(dateKey: string, timeZone: string): st
   }
   return zonedLocalToUtcDate(parsed.year, parsed.month, parsed.day, 9, 0, timeZone).toISOString();
 }
+
+export interface ZonedMonthBounds {
+  monthKey: string;
+  startOfMonthUtc: Date;
+  startOfNextMonthUtc: Date;
+}
+
+/**
+ * Computes DST-safe [startOfMonthUtc, startOfNextMonthUtc) bounds for the calendar month of `now` in `timeZone`.
+ */
+export function getZonedMonthBounds(now: Date, timeZone: string): ZonedMonthBounds {
+  const { year, month } = getZonedParts(now, timeZone);
+  const monthKey = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+  const startOfMonthUtc = zonedLocalToUtcDate(year, month, 1, 0, 0, timeZone);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  const startOfNextMonthUtc = zonedLocalToUtcDate(nextYear, nextMonth, 1, 0, 0, timeZone);
+
+  return {
+    monthKey,
+    startOfMonthUtc,
+    startOfNextMonthUtc,
+  };
+}

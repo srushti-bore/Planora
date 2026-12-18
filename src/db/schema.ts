@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -22,6 +24,14 @@ export const recurrenceFrequencyEnum = pgEnum('recurrence_frequency', [
   'CUSTOM_DAYS',
 ]);
 export const occurrenceStatusEnum = pgEnum('occurrence_status', ['ACTIVE', 'SKIPPED']);
+export const modelRoleEnum = pgEnum('model_role', ['FAST', 'ADVANCED', 'FALLBACK']);
+export const usageStatusEnum = pgEnum('usage_status', [
+  'IN_PROGRESS',
+  'COMPLETED',
+  'ABORTED',
+  'FAILED',
+]);
+export const usageSourceEnum = pgEnum('usage_source', ['PROVIDER_REPORTED', 'ESTIMATED_FALLBACK']);
 
 export const projects = pgTable(
   'projects',
@@ -155,6 +165,37 @@ export const taskSubtasks = pgTable(
   ],
 );
 
+export const usageRecords = pgTable(
+  'usage_records',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull().default('local-user'),
+    requestId: varchar('request_id', { length: 64 }).notNull(),
+    modelId: varchar('model_id', { length: 100 }).notNull(),
+    modelRole: modelRoleEnum('model_role').notNull(),
+    status: usageStatusEnum('status').notNull().default('IN_PROGRESS'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    totalTokens: integer('total_tokens').notNull().default(0),
+    usageSource: usageSourceEnum('usage_source').notNull().default('PROVIDER_REPORTED'),
+    estimatedCostInr: numeric('estimated_cost_inr', { precision: 12, scale: 6 })
+      .notNull()
+      .default('0.000000'),
+    fallbackUsed: boolean('fallback_used').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('usage_records_user_created_idx').on(table.userId, table.createdAt.desc()),
+    index('usage_records_user_status_created_idx').on(table.userId, table.status, table.createdAt),
+    check(
+      'usage_records_tokens_non_negative',
+      sql`${table.inputTokens} >= 0 AND ${table.outputTokens} >= 0 AND ${table.totalTokens} >= 0`,
+    ),
+    check('usage_records_cost_non_negative', sql`${table.estimatedCostInr} >= 0`),
+  ],
+);
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type TagRow = typeof tags.$inferSelect;
@@ -166,3 +207,5 @@ export type NewTaskRow = typeof tasks.$inferInsert;
 export type TaskTagRow = typeof taskTags.$inferSelect;
 export type SubtaskRow = typeof taskSubtasks.$inferSelect;
 export type NewSubtaskRow = typeof taskSubtasks.$inferInsert;
+export type UsageRecordRow = typeof usageRecords.$inferSelect;
+export type NewUsageRecordRow = typeof usageRecords.$inferInsert;

@@ -20,9 +20,6 @@ export default defineConfig({
         // Drizzle schema definitions and DB pool singleton are structural declarations.
         'src/db/schema.ts',
         'src/db/client.ts',
-        // Phase 3+ agent and Phase 4+ chat UI placeholders (.gitkeep only in Phase 1B).
-        'src/agent/**',
-        'src/components/chat/**',
       ],
       thresholds: {
         lines: 80,

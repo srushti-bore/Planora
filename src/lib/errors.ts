@@ -1,7 +1,13 @@
 import { ZodError } from 'zod';
 
 export type ErrorCode =
-  'VALIDATION_ERROR' | 'NOT_FOUND' | 'CONFLICT' | 'RATE_LIMITED' | 'MODEL_UNAVAILABLE' | 'INTERNAL';
+  | 'VALIDATION_ERROR'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'BUDGET_EXCEEDED'
+  | 'MODEL_UNAVAILABLE'
+  | 'INTERNAL';
 
 export interface ApiErrorBody {
   error: {
@@ -46,6 +52,15 @@ export class ConflictError extends AppError {
 export class RateLimitedError extends AppError {
   constructor(message = 'Rate limit exceeded') {
     super('RATE_LIMITED', 429, message);
+  }
+}
+
+export class BudgetExceededError extends AppError {
+  constructor(
+    message = 'Monthly AI usage budget ceiling reached. Classic task management remains available.',
+    details?: unknown,
+  ) {
+    super('BUDGET_EXCEEDED', 429, message, details);
   }
 }
 

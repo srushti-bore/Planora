@@ -67,7 +67,7 @@ Track progress in [`docs/PHASES.md`](docs/PHASES.md). Use the current approved p
 | `npm run test`                                     | Unit, UI DOM, mocked-agent tests (no network)                                                                          |
 | `npm run test:integration`                         | Tests against `planora_test`                                                                                           |
 | `npm run test:coverage`                            | Automated V8 line coverage (`unit` + `ui` + `agent` + sequential `integration`, `>= 80%` line gate per `PO-1B-COV-01`) |
-| `npm run test:live`                                | Real model calls (manual, costs money)                                                                                 |
+| `npm run test:live`                                | Manual Free-Tier-only live model smoke check (`tests/live`; fails closed if `D-041` models or key are unverified)      |
 | `npm run db:generate` / `db:migrate` / `db:studio` | Database migrations and viewer                                                                                         |
 | `npm run agent:cli`                                | Run the agent in the terminal and print each step (Phase 3)                                                            |
 
@@ -79,19 +79,27 @@ See `.env.example`. Real keys go only in `.env.local`, which is never committed.
 
 Fill this in at the end of Phase 0 with the installed versions.
 
-| Tool                        | Version         |
-| --------------------------- | --------------- |
-| Node.js                     | `v24.19.0`      |
-| Next.js                     | `16.5.2`        |
-| TypeScript                  | `5.9.3`         |
-| AI SDK (`ai`)               | Pending Phase 2 |
-| Drizzle ORM                 | `0.45.4`        |
-| Vitest                      | `5.1.2`         |
-| `@vitest/coverage-v8`       | `5.1.2`         |
-| `@testing-library/react`    | `16.3.3`        |
-| `@testing-library/jest-dom` | `8.0.0`         |
-| `jsdom`                     | `31.3.0`        |
-| PostgreSQL                  | `18.4`          |
+| Tool                        | Version    |
+| --------------------------- | ---------- |
+| Node.js                     | `v24.19.0` |
+| Next.js                     | `16.5.2`   |
+| TypeScript                  | `5.9.3`    |
+| AI SDK (`ai`)               | `7.1.14`   |
+| `@ai-sdk/google`            | `4.0.145`  |
+| `@ai-sdk/react`             | `4.0.210`  |
+| Drizzle ORM                 | `0.45.4`   |
+| Vitest                      | `5.1.2`    |
+| `@vitest/coverage-v8`       | `5.1.2`    |
+| `@testing-library/react`    | `16.3.3`   |
+| `@testing-library/jest-dom` | `8.0.0`    |
+| `jsdom`                     | `31.3.0`   |
+| PostgreSQL                  | `18.4`     |
+
+## Phase 2 Notes (AI Provider, Budget & `/chat-test`)
+
+- **Provider & Free-Tier Policy (`D-041`, `D-052`, `D-053`):** Phase 2 supports **Google Gemini via Google AI Studio** (`AI_PROVIDER=google`) only, using three logical roles (`AI_MODEL_FAST`, `AI_MODEL_ADVANCED`, `AI_MODEL_FALLBACK`, with optional `AI_MODEL` fallback default). `VERIFIED_FREE_TIER_MODELS` in `src/agent/provider.ts` remains fail-closed (`[]`) until exact Gemini model IDs are verified for Google AI Studio Free Tier; no paid upgrades occur.
+- **Estimated Monthly Budget (`D-044`, `D-054`, `D-056`):** Application tracking enforces `AI_MONTHLY_BUDGET_INR=25` (warning at `AI_BUDGET_WARN_PCT=80` / ₹20, hard block at ₹25, calendar month reset in `APP_TIMEZONE`) using token reference rates (`MODEL_PRICING_USD_PER_1M` × `AI_USD_TO_INR_RATE=85`). Displayed INR figures are **application-level estimates**, not official Google billing invoices. Classic Mode (`/`) stays fully operational if AI is blocked.
+- **Temporary Chat Surface:** `/chat-test` provides streaming Gemini testing, fallback notices, budget warnings/blocks, and usage history controls without modifying `/` or enabling Phase 3+ task tools.
 
 ## Troubleshooting
 

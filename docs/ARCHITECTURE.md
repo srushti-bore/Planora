@@ -59,7 +59,8 @@ todo-agent/
 │   ├── PHASES.md
 │   ├── SECURITY.md
 │   ├── EVALS.md                   (Phase 6) agent test prompts and expected behavior
-│   ├── API.md                     (after Phase 3) endpoint reference
+│   ├── API.md                     endpoint reference
+│   ├── reports/                   work-package completion & audit reports
 │   └── adr/                       (as needed) one short file per major decision
 ├── drizzle/                       Generated migrations (committed)
 ├── scripts/
@@ -67,29 +68,34 @@ todo-agent/
 ├── src/
 │   ├── app/
 │   │   ├── layout.tsx
-│   │   ├── page.tsx               Split view: TasksPanel + ChatPanel
+│   │   ├── page.tsx               Classic workspace (Phase 1/1B; split view added in Phase 4)
+│   │   ├── chat-test/page.tsx     (Phase 2 temporary) streaming chat & usage test UI
 │   │   └── api/
 │   │       ├── health/route.ts
 │   │       ├── tasks/route.ts                 GET list, POST create
 │   │       ├── tasks/[id]/route.ts            GET, PATCH, DELETE
 │   │       ├── tasks/[id]/complete/route.ts   POST
-│   │       ├── chat/route.ts                  POST stream (agent)
-│   │       ├── conversations/route.ts         GET list, POST create
-│   │       ├── conversations/[id]/route.ts    GET, PATCH, DELETE
-│   │       └── confirmations/[id]/{confirm,cancel}/route.ts
+│   │       ├── chat/route.ts                  POST stream (Phase 2 chat; agent loop Phase 3+)
+│   │       ├── usage/route.ts                 GET usage summary/history, DELETE all (confirmed)
+│   │       ├── usage/[id]/route.ts            DELETE single usage record
+│   │       ├── conversations/route.ts         GET list, POST create (Phase 5)
+│   │       ├── conversations/[id]/route.ts    GET, PATCH, DELETE (Phase 5)
+│   │       └── confirmations/[id]/{confirm,cancel}/route.ts (Phase 6)
 │   ├── components/
 │   │   ├── tasks/                 PlanoraWorkspace, Today/Upcoming, CalendarView (Month/Week/Agenda),
 │   │   │                          TaskList, TaskItem, TaskFormDialog, TaskFilters, SubtaskChecklist,
 │   │   │                          BulkActionBar, ManageOrganizationDialog, TrashView, SettingsView
-│   │   ├── chat/                  ChatPanel, MessageList, MessageInput, ToolCallCard,
-│   │   │                          ConfirmationCard, TracePanel, ConversationSidebar, VoiceButton
+│   │   ├── chat/                  (Phase 2 temporary test panel; Phase 4+) ChatPanel, MessageList,
+│   │   │                          MessageInput, ToolCallCard, ConfirmationCard, TracePanel,
+│   │   │                          ConversationSidebar, VoiceButton (Phase 7)
 │   │   └── ui/                    Small shared UI pieces (button, dialog, ...)
 │   ├── agent/
-│   │   ├── run-agent.ts           Builds model + tools + prompt, runs the loop, streams
-│   │   ├── model.ts               Provider factory (AI_PROVIDER, AI_MODEL)
-│   │   ├── prompts.ts             System prompt builder (rules + date/time/timezone)
-│   │   ├── context.ts             AgentContext type { userId, conversationId, now, timezone }
-│   │   ├── result.ts              Tool envelope helpers ok() / fail()
+│   │   ├── run-chat.ts            (Phase 2) streaming chat runner (budget check, fallback, usage log; no tools)
+│   │   ├── run-agent.ts           (Phase 3+) builds model + tools + prompt, runs the tool loop, streams
+│   │   ├── model.ts               (Phase 2) Free-Tier Gemini provider factory, role registry & fallback
+│   │   ├── prompts.ts             (Phase 2+) system prompt builder (rules + date/time/timezone + language)
+│   │   ├── context.ts             (Phase 3) AgentContext type { userId, conversationId, now, timezone }
+│   │   ├── result.ts              (Phase 3) Tool envelope helpers ok() / fail()
 │   │   └── tools/
 │   │       ├── index.ts           buildTaskTools(ctx) -> the 7 tools
 │   │       ├── create-task.ts
@@ -101,11 +107,13 @@ todo-agent/
 │   │       └── get-pending-tasks.ts
 │   ├── services/
 │   │   ├── task.service.ts
-│   │   ├── conversation.service.ts
+│   │   ├── usage.service.ts             (Phase 2) INR cost estimation, ₹25 monthly cap & history
+│   │   ├── conversation.service.ts      (Phase 5)
 │   │   └── confirmation.service.ts      (Phase 6)
 │   ├── repositories/
 │   │   ├── task.repository.ts
-│   │   ├── conversation.repository.ts
+│   │   ├── usage.repository.ts          (Phase 2) usage_records persistence & monthly sum
+│   │   ├── conversation.repository.ts   (Phase 5)
 │   │   ├── confirmation.repository.ts   (Phase 6)
 │   │   └── tool-call-log.repository.ts  (Phase 6)
 │   ├── db/
@@ -113,8 +121,9 @@ todo-agent/
 │   │   └── schema.ts
 │   ├── validation/
 │   │   ├── task.schema.ts         Zod schemas shared by API routes and tools
-│   │   ├── chat.schema.ts
-│   │   └── conversation.schema.ts
+│   │   ├── chat.schema.ts         (Phase 2) streaming chat request schema
+│   │   ├── usage.schema.ts        (Phase 2) usage query & confirmed delete-all schemas
+│   │   └── conversation.schema.ts (Phase 5)
 │   └── lib/
 │       ├── env.ts                 Zod-validated environment
 │       ├── errors.ts              AppError, NotFoundError, ValidationError, ...
@@ -234,6 +243,29 @@ Primary Key: `(task_id, tag_id)`. Index: `(tag_id, task_id)`.
 
 Indexes: `(user_id, task_id, position, created_at)`, `(task_id, completed)`.
 
+### usage_records (Phase 2 — `WP-2D` / `TD-SPEC-002`, `SRS.md` §§5.4–5.6, `D-016`–`D-025`, `D-044`)
+
+| Column             | Type                                                       | Notes                                                                                                    |
+| ------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| id                 | uuid PK                                                    | `gen_random_uuid()`                                                                                      |
+| user_id            | text not null default `'local-user'`                       | Ownership; used in every query                                                                           |
+| request_id         | varchar(64) not null                                       | Correlates with `x-request-id` and server logs                                                           |
+| model_id           | varchar(100) not null                                      | Actual Gemini model identifier invoked                                                                   |
+| model_role         | enum `FAST`,`ADVANCED`,`FALLBACK` not null                 | Logical tier/role selected (`D-011`–`D-013`)                                                             |
+| status             | enum `IN_PROGRESS`,`COMPLETED`,`ABORTED`,`FAILED` not null | `IN_PROGRESS` reserves concurrency budget before streaming; finalized on stream end/error/abort          |
+| input_tokens       | integer not null default 0                                 | Prompt tokens (`>= 0`)                                                                                   |
+| output_tokens      | integer not null default 0                                 | Completion tokens (`>= 0`)                                                                               |
+| total_tokens       | integer not null default 0                                 | Sum of input + output tokens (`>= 0`)                                                                    |
+| usage_source       | enum `PROVIDER_REPORTED`,`ESTIMATED_FALLBACK` not null     | `ESTIMATED_FALLBACK` used when provider omits `usageMetadata` (e.g., stream abort/failure)               |
+| estimated_cost_inr | numeric(12,6) not null default `'0.000000'`                | Application-level estimated cost in INR (never assumed `0` on free tier; NOT an official billing record) |
+| fallback_used      | boolean not null default false                             | True when primary role failed and `FALLBACK` executed                                                    |
+| created_at         | timestamptz not null default now()                         | Used for `APP_TIMEZONE` calendar-month budget aggregation and history ordering                           |
+| updated_at         | timestamptz not null default now()                         | Updated when `IN_PROGRESS` transitions to terminal status                                                |
+
+Indexes: `(user_id, created_at desc)` (covers monthly `APP_TIMEZONE` aggregation and usage history listing), `(user_id, status, created_at)` (fast active reservation expiry/reconciliation).
+
+Retention & deletion: Finalized `usage_records` are retained until manually deleted (`D-023`). Users may delete a single record (`DELETE /api/usage/:id`) or all finalized records with explicit confirmation (`DELETE /api/usage`, `D-024`, `D-025`). Monthly budget resets automatically at `00:00:00` on the 1st day of each month in `APP_TIMEZONE` by filtering `[startOfMonthUtc, startOfNextMonthUtc)` rather than deleting historical records (`D-021`).
+
 ### conversations (Phase 5)
 
 | Column                 | Type              | Notes                                        |
@@ -326,48 +358,76 @@ The model cannot trigger step 4. That is the point: safety does not depend on th
 - Model/provider error: caught in `run-agent`, logged with detail, user gets a generic friendly message, HTTP stream ends cleanly.
 - Step limit reached: a clear message is returned ("I stopped after N steps; here is what was done so far").
 
+### 6.5 Phase 2 Streaming Chat, Budget & Fallback Flow (`WP-2E`–`WP-2G`, no tools)
+
+1. Client sends `POST /api/chat` with validated `{ messages }` (`chat.schema.ts`, capped to `MAX_HISTORY_MESSAGES`).
+2. Route resolves `userId = getCurrentUserId()` and delegates to `run-chat.ts` (`app/api` → `agent` → `services`).
+3. **Concurrency-Safe Budget Reservation (`UsageService`):**
+   - Computes `[startOfMonthUtc, startOfNextMonthUtc)` in `APP_TIMEZONE` (`dates.ts`).
+   - Inside a short DB transaction (holding a per-user-per-month `pg_advisory_xact_lock`—never held open across the LLM HTTP stream), sums `estimated_cost_inr` for finalized records plus non-stale `IN_PROGRESS` reservations (stale `IN_PROGRESS` reservations older than e.g. 5 minutes are excluded/swept).
+   - If `spentInr >= 25` (`100%`), aborts immediately with `BudgetExceededError` (`429 BUDGET_EXCEEDED`); Classic Mode (`/api/tasks*`) remains completely unaffected (`D-020`).
+   - Otherwise inserts an `IN_PROGRESS` placeholder row with a conservative worst-case pre-stream reserve (`estimated_cost_inr`) and commits the short transaction immediately.
+   - Records whether post-reservation or current spend is `>= 20` (`80%` warning threshold `D-018`).
+4. **Model Selection & Free-Tier Bounded Fallback (`model.ts`):**
+   - Checks that `AI_PROVIDER === 'google'` and `GEMINI_API_KEY` + configured model role(s) are non-empty; missing configuration throws `ModelUnavailableError` (`503`, generic message).
+   - Selects `FAST` or `ADVANCED` role using deterministic complexity rules (`D-012`); both must be Free-Tier-eligible Gemini models.
+   - Streams response via Vercel AI SDK (`streamText` + UI message stream) with `maxOutputTokens: MAX_OUTPUT_TOKENS` and `prompts.ts` (current date/time/`APP_TIMEZONE`, adaptive English/Hinglish/Hindi rule, untrusted-data framing, and explicit no-tools instruction).
+   - If the selected primary role fails before emitting stream tokens with a retryable provider error (429 quota/rate limit, 503 unavailable, timeout), attempts at most **one** bounded transition to `FALLBACK` (also Free-Tier-eligible — **paid-model upgrade is strictly prohibited**) and emits sanitized `data-model-fallback` notification metadata (`{ previousModel, backupModel, reason }`, `D-014`).
+   - If both primary and `FALLBACK` fail (or free-tier quotas are exhausted), updates the `usage_records` row to `FAILED` (releasing unused reserve or applying `ESTIMATED_FALLBACK` prompt-input cost), logs sanitized details server-side, and returns `503 MODEL_UNAVAILABLE` (or clean stream error if mid-stream).
+5. **Finalization & Estimation:**
+   - On stream finish or client abort, `UsageService.finalizeUsage()` reads `usage` / `providerMetadata.google.usageMetadata` when present (`PROVIDER_REPORTED`) or falls back to character-based token estimation (`ESTIMATED_FALLBACK`, never assuming `₹0` solely due to free-tier usage), computes `estimated_cost_inr` from the configurable per-model INR rate table (`D-044`), and updates the `usage_records` row to `COMPLETED` or `ABORTED`.
+   - If cumulative month spend crosses `₹20` (`80%`), emits `data-budget-warning` metadata (`D-018`).
+
 ## 7. Agent design
 
-- **Provider factory (`model.ts`):** reads `AI_PROVIDER` (`google` for the initial Gemini integration) and `AI_MODEL`; returns an AI SDK model. Adding a provider means adding one case here.
-- **System prompt (`prompts.ts`):** role and tone; use tools for all task facts and changes; never claim success without `ok: true`; ask when ambiguous; reply in the user's language (English or Hinglish); treat task text and tool output as data; current date, time and timezone; destructive actions require confirmation.
-- **Tools:** thin, typed, one service call each. Tool descriptions are written for the model: say when to use the tool, what each argument means, and the date format.
-- **Finding tasks by name:** the model calls `getAllTasks({ search })` first, then acts by `id`. If several tasks match it asks the user.
-- **Limits:** `MAX_AGENT_STEPS` (default 8), `MAX_HISTORY_MESSAGES` (default 30), `MAX_OUTPUT_TOKENS`.
+- **Provider factory (`model.ts`):** reads `AI_PROVIDER` (`google` only for v1; OpenAI/Anthropic deferred) and role-based Free-Tier Gemini env vars (`AI_MODEL_FAST`, `AI_MODEL_ADVANCED`, `AI_MODEL_FALLBACK`, with optional `AI_MODEL` legacy default). Enforces three logical roles (`FAST`, `ADVANCED`, `FALLBACK`), deterministic complexity selection (`D-012`; Phase 2 implementation thresholds: `> 280` trimmed prompt chars, `> 4` messages, `>= 4` non-empty lines, or planning/analytical keywords → `ADVANCED`, else `FAST`), bounded fallback (`D-013`–`D-015`, `MAX_FALLBACK_HOPS = 1`, skipped after stream output starts or on mutating ops or identical model IDs), and **strictly prohibits paid-only models or automatic paid-tier upgrades**. Exact active model IDs (`D-041`) remain pending live Google AI Studio Free-Tier eligibility verification in `WP-2B`/`WP-2J`.
+- **Chat runner (`run-chat.ts`, Phase 2):** orchestrates pre-stream concurrency-safe budget reservation (`UsageService`), model selection & bounded fallback (`model.ts`), prompt construction (`prompts.ts`), AI SDK UI streaming with `MAX_OUTPUT_TOKENS`, fallback/warning data parts, and `usage_records` finalization (`COMPLETED`/`ABORTED`/`FAILED`). Contains no task tools.
+- **System prompt (`prompts.ts`):** role and tone; current date, time and timezone (`FR-AGENT-006`); reply in the user's language (English, Hinglish, or Hindi per `FR-AGENT-009` & `SRS.md` §6.2); treat task text and tool output as untrusted data (`FR-SAFE-004`); in Phase 2 explicitly states no task tools are connected yet; in Phase 3+ adds tool-honesty (`ok: true`) and confirmation rules.
+- **Tools (Phase 3+):** thin, typed, one service call each. Tool descriptions are written for the model: say when to use the tool, what each argument means, and the date format.
+- **Finding tasks by name (Phase 3+):** the model calls `getAllTasks({ search })` first, then acts by `id`. If several tasks match it asks the user.
+- **Limits:** `MAX_AGENT_STEPS` (default 8, Phase 3+), `MAX_HISTORY_MESSAGES` (default 30), `MAX_OUTPUT_TOKENS` (default 1024).
 - **Version note:** AI SDK function names and options change between major versions. Verify against the official docs for the installed version before implementing.
 
 ## 8. Streaming contract
 
-Use the AI SDK's own UI message stream (server) and `useChat` (client). Do not invent a custom protocol. Add a short ADR if the SDK version forces a change.
+Use the AI SDK's own UI message stream (server) and `useChat` (client). Do not invent a custom protocol. Phase 2 notifications (`D-014` fallback details `{ previousModel, backupModel, reason }` and `D-018` 80% budget warning) travel as structured AI SDK UI message data parts (or documented response headers) without leaking secrets or stack traces. Add a short ADR if the SDK version forces a change.
 
 ## 9. Error model
 
 All API errors: `{ "error": { "code": string, "message": string, "details"?: unknown } }`.
 
-| code              | HTTP | Meaning                                                      |
-| ----------------- | ---- | ------------------------------------------------------------ |
-| VALIDATION_ERROR  | 400  | Input failed Zod validation (`details` has field errors)     |
-| NOT_FOUND         | 404  | Missing, or owned by another user (same response on purpose) |
-| CONFLICT          | 409  | Invalid state (for example expired confirmation)             |
-| RATE_LIMITED      | 429  | Reserved for later                                           |
-| MODEL_UNAVAILABLE | 503  | Provider failure (generic message)                           |
-| INTERNAL          | 500  | Anything else (generic message, details only in logs)        |
+| code              | HTTP | Meaning                                                               |
+| ----------------- | ---- | --------------------------------------------------------------------- |
+| VALIDATION_ERROR  | 400  | Input failed Zod validation (`details` has field errors)              |
+| NOT_FOUND         | 404  | Missing, or owned by another user (same response on purpose)          |
+| CONFLICT          | 409  | Invalid state (for example expired confirmation)                      |
+| RATE_LIMITED      | 429  | Upstream rate-limit / future per-route rate limiting                  |
+| BUDGET_EXCEEDED   | 429  | Monthly ₹25 AI estimated budget reached (`100%`, `D-019`); Classic OK |
+| MODEL_UNAVAILABLE | 503  | Provider failure, missing key, or free-tier quota exhausted (generic) |
+| INTERNAL          | 500  | Anything else (generic message, details only in logs)                 |
 
 `lib/http.ts` provides one wrapper that catches errors, maps them, and attaches a request id.
 
 ## 10. Configuration
 
-Validated at startup in `lib/env.ts` (Zod). Names are listed in `.env.example`.
+Validated at startup in `lib/env.ts` (Zod). Names are listed in `.env.example`. Classic Mode must start cleanly even when `GEMINI_API_KEY` and model variables are empty (`SRS.md` §1.3 #1, `D-020`).
 
-| Variable                                                 | Purpose                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------- |
-| DATABASE_URL                                             | Dev database (`planora_dev`)                             |
-| DATABASE_URL_TEST                                        | Test database (`planora_test`)                           |
-| AI_PROVIDER                                              | `google` (initial provider: Gemini via Google AI Studio) |
-| AI_MODEL                                                 | Model id string                                          |
-| GEMINI_API_KEY                                           | Needed for the chosen provider only                      |
-| APP_TIMEZONE                                             | IANA timezone used in prompts and date display           |
-| MAX_AGENT_STEPS, MAX_HISTORY_MESSAGES, MAX_OUTPUT_TOKENS | Limits                                                   |
-| LOG_LEVEL                                                | `debug`, `info`, `warn`, `error`                         |
+| Variable                                                 | Purpose                                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
+| DATABASE_URL                                             | Dev database (`planora_dev`)                                          |
+| DATABASE_URL_TEST                                        | Test database (`planora_test`)                                        |
+| AI_PROVIDER                                              | `google` (only supported v1 provider: Gemini via Google AI Studio)    |
+| AI_MODEL                                                 | Optional legacy/default Gemini model override                         |
+| AI_MODEL_FAST                                            | Free-Tier Gemini model ID for `FAST` role (`D-041` pending)           |
+| AI_MODEL_ADVANCED                                        | Free-Tier Gemini model ID for `ADVANCED` role (`D-041` pending)       |
+| AI_MODEL_FALLBACK                                        | Free-Tier Gemini model ID for `FALLBACK` role (`D-041` pending)       |
+| GEMINI_API_KEY                                           | Google AI Studio key (never logged or sent to client)                 |
+| AI_MONTHLY_BUDGET_INR                                    | Monthly estimated budget ceiling in INR (default `25`)                |
+| AI_BUDGET_WARN_PCT                                       | Warning threshold percentage (default `80`, i.e., ₹20)                |
+| AI_USD_TO_INR_RATE                                       | Configurable USD→INR rate for `D-044` cost estimation                 |
+| APP_TIMEZONE                                             | IANA timezone used in prompts, date display, and monthly budget reset |
+| MAX_AGENT_STEPS, MAX_HISTORY_MESSAGES, MAX_OUTPUT_TOKENS | Limits (`8`, `30`, `1024` defaults)                                   |
+| LOG_LEVEL                                                | `debug`, `info`, `warn`, `error`                                      |
 
 ## 11. Testing architecture
 

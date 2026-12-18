@@ -1,8 +1,8 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists) + Phase 1B `WP-1B-05` (`Today` & `Upcoming`) + Phase 1B `WP-1B-06` (`Bulk Operations`) + Phase 1B `WP-1B-07` (`Recurring Tasks Engine`).  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02`–`WP-1B-08` (`Trash`, `Projects` & `Tags`, `Subtasks`, `Today` & `Upcoming`, `Bulk Operations`, `Recurring Tasks Engine`, `Calendar`) + **Phase 2 Planned Contracts (`WP-2A` Specification — `/api/chat`, `/api/usage`, `/api/usage/:id`, not yet implemented)**.  
 **Base URL:** `http://localhost:3000`  
-**User Scoping:** All `/api/tasks*`, `/api/recurrences*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
+**User Scoping:** All `/api/tasks*`, `/api/recurrences*`, `/api/trash*`, `/api/projects*`, `/api/tags*`, `/api/chat`, and `/api/usage*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
 ---
 
@@ -28,14 +28,15 @@ All non-2xx API errors follow one uniform JSON format:
 }
 ```
 
-| Error Code          | HTTP Status | Meaning                                                                     |
-| ------------------- | ----------- | --------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`  | `400`       | Request body, path parameter, or query parameter failed Zod validation.     |
-| `NOT_FOUND`         | `404`       | Resource does not exist or belongs to a different user.                     |
-| `CONFLICT`          | `409`       | Invalid state transition.                                                   |
-| `RATE_LIMITED`      | `429`       | Reserved for future rate limiting.                                          |
-| `MODEL_UNAVAILABLE` | `503`       | AI provider failure (Phase 2+).                                             |
-| `INTERNAL`          | `500`       | Unexpected server error (generic message; details logged server-side only). |
+| Error Code          | HTTP Status | Meaning                                                                                                      |
+| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `VALIDATION_ERROR`  | `400`       | Request body, path parameter, or query parameter failed Zod validation.                                      |
+| `NOT_FOUND`         | `404`       | Resource does not exist or belongs to a different user.                                                      |
+| `CONFLICT`          | `409`       | Invalid state transition.                                                                                    |
+| `RATE_LIMITED`      | `429`       | Upstream rate limit or reserved per-route rate limiting.                                                     |
+| `BUDGET_EXCEEDED`   | `429`       | Monthly ₹25 application-level AI estimated budget reached (`100%`, `D-019`); Classic Mode remains active.    |
+| `MODEL_UNAVAILABLE` | `503`       | AI provider failure, missing API key, or Free-Tier quota exhausted across eligible models (generic message). |
+| `INTERNAL`          | `500`       | Unexpected server error (generic message; details logged server-side only).                                  |
 
 ---
 
@@ -347,6 +348,121 @@ Stops future spawning by setting `recurrence_rules.active = false` without delet
 
 ---
 
+## Phase 2 Planned Contracts (`WP-2A` Specification — Implementation Pending `WP-2E`–`WP-2G`)
+
+> **Status Note:** The contracts below are specified in `WP-2A` (`TD-SPEC-001`, `TD-SPEC-002`, `SRS.md` §§5 & 10) and are **not implemented yet** (`WP-2E` implements `/api/usage*`; `WP-2F`/`WP-2G` implement `/api/chat`).
+
+### `POST /api/chat` (`WP-2F` / `WP-2G` — `FR-AGENT-001`, `006`, `008`, `009`, `011`, `012`)
+
+Streams a response from Google Gemini (via Google AI Studio and Vercel AI SDK) with **no task tools** in Phase 2. Enforces the ₹25/month application-level budget ceiling (`D-017`–`D-021`) and Free-Tier-only bounded fallback (`D-013`–`D-015`).
+
+- **Request Body (`chatRequestSchema`):**
+  ```json
+  {
+    "messages": [
+      {
+        "id": "msg-1",
+        "role": "user",
+        "parts": [{ "type": "text", "text": "Help me plan my afternoon." }]
+      }
+    ]
+  }
+  ```
+  - `messages` (required): non-empty array of AI SDK UI messages (`role: 'user' | 'assistant'`), bounded server-side to the most recent `MAX_HISTORY_MESSAGES` (`30` default) and per-message text length limits.
+- **Streaming Protocol (`200 OK`):**
+  - Uses Vercel AI SDK UI Message Stream (`Content-Type: text/event-stream`, `x-vercel-ai-ui-message-stream: v1`, `x-request-id: <uuid>`).
+  - Emits text token chunks plus optional structured Phase 2 notification data parts (never containing secrets or stack traces):
+    - `data-model-fallback` (`D-014`): `{ "previousModel": string, "backupModel": string, "reason": "rate_limit" | "provider_unavailable" | "timeout" }`
+    - `data-budget-warning` (`D-018`): `{ "status": "WARNING", "budgetInr": 25, "spentInr": number, "thresholdPct": 80, "message": string }`
+- **Error Responses (Pre-Stream):**
+  - `400 Bad Request` (`VALIDATION_ERROR`): invalid `messages` payload or empty prompt.
+  - `429 Too Many Requests` (`BUDGET_EXCEEDED`, `D-019`): monthly estimated AI spend reached `>= ₹25` (`100%`). Response `details`: `{ "budgetInr": 25, "spentInr": number, "remainingInr": 0, "monthKey": "YYYY-MM", "resetsAt": string }`. Classic Mode (`/api/tasks*`) continues working normally (`D-020`).
+  - `503 Service Unavailable` (`MODEL_UNAVAILABLE`): missing/invalid `GEMINI_API_KEY`, unconfigured Free-Tier models, upstream failure, or Free-Tier quota exhausted across primary and `FALLBACK` models (zero paid upgrades). Never returns provider error bodies or keys.
+- **Mid-Stream Failures:** Emits a sanitized stream error chunk, marks the `usage_records` row `FAILED` or `ABORTED` with `PROVIDER_REPORTED` or `ESTIMATED_FALLBACK` token counts, and logs details server-side.
+
+---
+
+### Usage Resource (`UsageRecordDto`) & Budget Summary (`WP-2D` / `WP-2E`)
+
+```json
+{
+  "id": "523e4567-e89b-42d3-a456-426614174000",
+  "userId": "local-user",
+  "requestId": "623e4567-e89b-42d3-a456-426614174000",
+  "modelId": "gemini-free-tier-candidate",
+  "modelRole": "FAST",
+  "status": "COMPLETED",
+  "inputTokens": 420,
+  "outputTokens": 180,
+  "totalTokens": 600,
+  "usageSource": "PROVIDER_REPORTED",
+  "estimatedCostInr": "0.042500",
+  "fallbackUsed": false,
+  "createdAt": "2026-12-18T07:00:00.000Z"
+}
+```
+
+### `GET /api/usage` (`WP-2E` — `SRS.md` §§5.4–5.6, `D-016`–`D-023`, `D-044`)
+
+Returns the current user's `APP_TIMEZONE` monthly estimated budget summary and retained usage history ordered by `createdAt DESC`.
+
+- **Query Parameters (optional):**
+  - `limit`: Integer `1..1000` (default `100`)
+- **Responses:**
+  - `200 OK`:
+    ```json
+    {
+      "summary": {
+        "timeZone": "Asia/Kolkata",
+        "monthKey": "2026-12",
+        "resetsAt": "2026-12-31T18:30:00.000Z",
+        "budgetInr": 25,
+        "warningThresholdInr": 20,
+        "warningThresholdPct": 80,
+        "spentInr": 4.125,
+        "remainingInr": 20.875,
+        "percentUsed": 16.5,
+        "status": "OK",
+        "disclaimer": "Application-level estimated usage cost for budget control only; not an official Google billing statement."
+      },
+      "records": []
+    }
+    ```
+    - `summary.status`: `'OK'` (`< 80%`), `'WARNING'` (`>= 80%` and `< 100%`, i.e., `>= ₹20`), `'BLOCKED'` (`>= 100%`, i.e., `>= ₹25`).
+    - History excludes transient `IN_PROGRESS` reservation placeholders; monthly `spentInr` sums finalized records plus active non-stale reservations for concurrency safety.
+  - `400 Bad Request` (`VALIDATION_ERROR`): invalid `limit` parameter.
+
+---
+
+### `DELETE /api/usage/:id` (`WP-2E` — `SRS.md` §5.5, `D-024`)
+
+Deletes a single finalized usage record owned by the current user (`user_id` scoped). Active `IN_PROGRESS` rows cannot be deleted via this endpoint.
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `204 No Content` (empty body)
+  - `400 Bad Request` (`VALIDATION_ERROR`): invalid UUID
+  - `404 Not Found` (`NOT_FOUND`): missing, `IN_PROGRESS`, or owned by another user
+
+---
+
+### `DELETE /api/usage` (`WP-2E` — `SRS.md` §5.5, `D-025`)
+
+Deletes all finalized usage records owned by the current user. **Requires explicit confirmation enforced in code** (`confirm: true` in JSON body), separate from Phase 6 `pending_actions` agent confirmations.
+
+- **Request Body (`deleteAllUsageSchema`):**
+  ```json
+  {
+    "confirm": true
+  }
+  ```
+  - Calling `DELETE /api/usage` without `{ "confirm": true }` (missing body or `confirm !== true`) MUST fail with `400 VALIDATION_ERROR`.
+- **Responses:**
+  - `200 OK`: `{ "deletedCount": number }`
+  - `400 Bad Request` (`VALIDATION_ERROR`): missing or invalid confirmation payload
+
+---
+
 ## Trash (`WP-1B-02` / `FR-EXT-005`)
 
 > Note: Bulk `"Empty Trash"` (`DELETE /api/trash`) is intentionally excluded in Phase 1B (`D-048`, `FR-SAFE-001`) and deferred until Phase 6 confirmation infrastructure is built.
@@ -583,3 +699,118 @@ Delete a project without deleting its tasks.
 Delete a tag and remove its `task_tags` associations without deleting tasks.
 
 - **Responses:** `204 No Content` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`
+
+---
+
+## Phase 2 Planned Contracts (`WP-2A` Specification — Implementation Pending `WP-2E`–`WP-2G`)
+
+> **Status Note:** The contracts below are specified in `WP-2A` (`TD-SPEC-001`, `TD-SPEC-002`, `SRS.md` §§5 & 10) and are **not implemented yet** (`WP-2E` implements `/api/usage*`; `WP-2F`/`WP-2G` implement `/api/chat`).
+
+### `POST /api/chat` (`WP-2F` / `WP-2G` — `FR-AGENT-001`, `006`, `008`, `009`, `011`, `012`)
+
+Streams a response from Google Gemini (via Google AI Studio and Vercel AI SDK) with **no task tools** in Phase 2. Enforces the ₹25/month application-level budget ceiling (`D-017`–`D-021`) and Free-Tier-only bounded fallback (`D-013`–`D-015`).
+
+- **Request Body (`chatRequestSchema`):**
+  ```json
+  {
+    "messages": [
+      {
+        "id": "msg-1",
+        "role": "user",
+        "parts": [{ "type": "text", "text": "Help me plan my afternoon." }]
+      }
+    ]
+  }
+  ```
+  - `messages` (required): non-empty array of AI SDK UI messages (`role: 'user' | 'assistant'`), bounded server-side to the most recent `MAX_HISTORY_MESSAGES` (`30` default) and per-message text length limits.
+- **Streaming Protocol (`200 OK`):**
+  - Uses Vercel AI SDK UI Message Stream (`Content-Type: text/event-stream`, `x-vercel-ai-ui-message-stream: v1`, `x-request-id: <uuid>`).
+  - Emits text token chunks plus optional structured Phase 2 notification data parts (never containing secrets or stack traces):
+    - `data-model-fallback` (`D-014`): `{ "previousModel": string, "backupModel": string, "reason": "rate_limit" | "provider_unavailable" | "timeout" }`
+    - `data-budget-warning` (`D-018`): `{ "status": "WARNING", "budgetInr": 25, "spentInr": number, "thresholdPct": 80, "message": string }`
+- **Error Responses (Pre-Stream):**
+  - `400 Bad Request` (`VALIDATION_ERROR`): invalid `messages` payload or empty prompt.
+  - `429 Too Many Requests` (`BUDGET_EXCEEDED`, `D-019`): monthly estimated AI spend reached `>= ₹25` (`100%`). Response `details`: `{ "budgetInr": 25, "spentInr": number, "remainingInr": 0, "monthKey": "YYYY-MM", "resetsAt": string }`. Classic Mode (`/api/tasks*`) continues working normally (`D-020`).
+  - `503 Service Unavailable` (`MODEL_UNAVAILABLE`): missing/invalid `GEMINI_API_KEY`, unconfigured Free-Tier models, upstream failure, or Free-Tier quota exhausted across primary and `FALLBACK` models (zero paid upgrades). Never returns provider error bodies or keys.
+- **Mid-Stream Failures:** Emits a sanitized stream error chunk, marks the `usage_records` row `FAILED` or `ABORTED` with `PROVIDER_REPORTED` or `ESTIMATED_FALLBACK` token counts, and logs details server-side.
+
+---
+
+### Usage Resource (`UsageRecordDto`) & Budget Summary (`WP-2D` / `WP-2E`)
+
+```json
+{
+  "id": "523e4567-e89b-42d3-a456-426614174000",
+  "userId": "local-user",
+  "requestId": "623e4567-e89b-42d3-a456-426614174000",
+  "modelId": "gemini-free-tier-candidate",
+  "modelRole": "FAST",
+  "status": "COMPLETED",
+  "inputTokens": 420,
+  "outputTokens": 180,
+  "totalTokens": 600,
+  "usageSource": "PROVIDER_REPORTED",
+  "estimatedCostInr": "0.042500",
+  "fallbackUsed": false,
+  "createdAt": "2026-12-18T07:00:00.000Z"
+}
+```
+
+### `GET /api/usage` (`WP-2E` — `SRS.md` §§5.4–5.6, `D-016`–`D-023`, `D-044`)
+
+Returns the current user's `APP_TIMEZONE` monthly estimated budget summary and retained usage history ordered by `createdAt DESC`.
+
+- **Query Parameters (optional):**
+  - `limit`: Integer `1..1000` (default `100`)
+- **Responses:**
+  - `200 OK`:
+    ```json
+    {
+      "summary": {
+        "timeZone": "Asia/Kolkata",
+        "monthKey": "2026-12",
+        "resetsAt": "2026-12-31T18:30:00.000Z",
+        "budgetInr": 25,
+        "warningThresholdInr": 20,
+        "warningThresholdPct": 80,
+        "spentInr": 4.125,
+        "remainingInr": 20.875,
+        "percentUsed": 16.5,
+        "status": "OK",
+        "disclaimer": "Application-level estimated usage cost for budget control only; not an official Google billing statement."
+      },
+      "records": []
+    }
+    ```
+    - `summary.status`: `'OK'` (`< 80%`), `'WARNING'` (`>= 80%` and `< 100%`, i.e., `>= ₹20`), `'BLOCKED'` (`>= 100%`, i.e., `>= ₹25`).
+    - History excludes transient `IN_PROGRESS` reservation placeholders; monthly `spentInr` sums finalized records plus active non-stale reservations for concurrency safety.
+  - `400 Bad Request` (`VALIDATION_ERROR`): invalid `limit` parameter.
+
+---
+
+### `DELETE /api/usage/:id` (`WP-2E` — `SRS.md` §5.5, `D-024`)
+
+Deletes a single finalized usage record owned by the current user (`user_id` scoped). Active `IN_PROGRESS` rows cannot be deleted via this endpoint.
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `204 No Content` (empty body)
+  - `400 Bad Request` (`VALIDATION_ERROR`): invalid UUID
+  - `404 Not Found` (`NOT_FOUND`): missing, `IN_PROGRESS`, or owned by another user
+
+---
+
+### `DELETE /api/usage` (`WP-2E` — `SRS.md` §5.5, `D-025`)
+
+Deletes all finalized usage records owned by the current user. **Requires explicit confirmation enforced in code** (`confirm: true` in JSON body), separate from Phase 6 `pending_actions` agent confirmations.
+
+- **Request Body (`deleteAllUsageSchema`):**
+  ```json
+  {
+    "confirm": true
+  }
+  ```
+  - Calling `DELETE /api/usage` without `{ "confirm": true }` (missing body or `confirm !== true`) MUST fail with `400 VALIDATION_ERROR`.
+- **Responses:**
+  - `200 OK`: `{ "deletedCount": number }`
+  - `400 Bad Request` (`VALIDATION_ERROR`): missing or invalid confirmation payload

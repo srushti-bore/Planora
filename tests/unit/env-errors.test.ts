@@ -22,11 +22,46 @@ describe('Phase 0 Foundation unit checks (NFR-PORT-001, NFR-MAINT-001)', () => {
     });
 
     expect(parsed.AI_PROVIDER).toBe('google');
+    expect(parsed.AI_MODEL).toBe('');
+    expect(parsed.AI_MODEL_FAST).toBe('');
+    expect(parsed.AI_MODEL_ADVANCED).toBe('');
+    expect(parsed.AI_MODEL_FALLBACK).toBe('');
+    expect(parsed.GEMINI_API_KEY).toBe('');
     expect(parsed.APP_TIMEZONE).toBe('Asia/Kolkata');
     expect(parsed.MAX_AGENT_STEPS).toBe(8);
     expect(parsed.MAX_HISTORY_MESSAGES).toBe(30);
     expect(parsed.MAX_OUTPUT_TOKENS).toBe(1024);
     expect(parsed.LOG_LEVEL).toBe('info');
+  });
+
+  it('trims role-based Gemini env vars and rejects unsupported AI providers (WP-2B, D-052, FR-AGENT-008)', () => {
+    const parsed = parseEnv({
+      DATABASE_URL: 'postgresql://user:pass@localhost:5432/planora_dev',
+      AI_PROVIDER: 'google',
+      AI_MODEL_FAST: '  gemini-fast-test  ',
+      AI_MODEL_ADVANCED: '  gemini-adv-test  ',
+      AI_MODEL_FALLBACK: '  gemini-fb-test  ',
+      GEMINI_API_KEY: '  test-key  ',
+    });
+
+    expect(parsed.AI_MODEL_FAST).toBe('gemini-fast-test');
+    expect(parsed.AI_MODEL_ADVANCED).toBe('gemini-adv-test');
+    expect(parsed.AI_MODEL_FALLBACK).toBe('gemini-fb-test');
+    expect(parsed.GEMINI_API_KEY).toBe('test-key');
+
+    expect(() =>
+      parseEnv({
+        DATABASE_URL: 'postgresql://user:pass@localhost:5432/planora_dev',
+        AI_PROVIDER: 'openai',
+      }),
+    ).toThrow(/AI_PROVIDER/);
+
+    expect(() =>
+      parseEnv({
+        DATABASE_URL: 'postgresql://user:pass@localhost:5432/planora_dev',
+        AI_PROVIDER: 'anthropic',
+      }),
+    ).toThrow(/AI_PROVIDER/);
   });
 
   it('rejects invalid DATABASE_URL and invalid timezone', () => {
