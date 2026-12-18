@@ -14,7 +14,8 @@
     "test:live": "vitest run --project live",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "agent:cli": "node --import ./scripts/tsconfig-loader.mjs scripts/agent-cli.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.145",

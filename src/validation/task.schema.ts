@@ -64,54 +64,77 @@ export const createTaskSchema = z
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type CreateTaskFormInput = z.input<typeof createTaskSchema>;
 
+const updateTaskFieldShape = {
+  title: z
+    .string()
+    .trim()
+    .min(1, 'Title cannot be empty')
+    .max(200, 'Title must be at most 200 characters')
+    .optional(),
+  description: z
+    .string()
+    .trim()
+    .max(2000, 'Description must be at most 2000 characters')
+    .nullable()
+    .optional(),
+  dueDate: isoDateTimeSchema.nullable().optional(),
+  priority: taskPrioritySchema.optional(),
+  completed: z.boolean().optional(),
+  projectId: projectIdSchema.nullable().optional(),
+  tagIds: taskTagIdsSchema.optional(),
+  editScope: recurrenceScopeSchema.optional(),
+  recurrence: recurrenceRuleInputSchema.nullable().optional(),
+};
+
+function validateUpdateTaskFields(
+  data: {
+    title?: string;
+    description?: string | null;
+    dueDate?: string | null;
+    priority?: TaskPriority;
+    completed?: boolean;
+    projectId?: string | null;
+    tagIds?: string[];
+    recurrence?: unknown;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const hasField =
+    data.title !== undefined ||
+    data.description !== undefined ||
+    data.dueDate !== undefined ||
+    data.priority !== undefined ||
+    data.completed !== undefined ||
+    data.projectId !== undefined ||
+    data.tagIds !== undefined ||
+    data.recurrence !== undefined;
+
+  if (!hasField) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'At least one field must be provided to update',
+    });
+  }
+
+  if (data.recurrence && data.dueDate === null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['dueDate'],
+      message: 'Recurring tasks require a due date',
+    });
+  }
+}
+
 export const updateTaskSchema = z
+  .object(updateTaskFieldShape)
+  .superRefine(validateUpdateTaskFields);
+
+export const updateTaskToolSchema = z
   .object({
-    title: z
-      .string()
-      .trim()
-      .min(1, 'Title cannot be empty')
-      .max(200, 'Title must be at most 200 characters')
-      .optional(),
-    description: z
-      .string()
-      .trim()
-      .max(2000, 'Description must be at most 2000 characters')
-      .nullable()
-      .optional(),
-    dueDate: isoDateTimeSchema.nullable().optional(),
-    priority: taskPrioritySchema.optional(),
-    completed: z.boolean().optional(),
-    projectId: projectIdSchema.nullable().optional(),
-    tagIds: taskTagIdsSchema.optional(),
-    editScope: recurrenceScopeSchema.optional(),
-    recurrence: recurrenceRuleInputSchema.nullable().optional(),
+    id: taskIdSchema,
+    ...updateTaskFieldShape,
   })
-  .superRefine((data, ctx) => {
-    const hasField =
-      data.title !== undefined ||
-      data.description !== undefined ||
-      data.dueDate !== undefined ||
-      data.priority !== undefined ||
-      data.completed !== undefined ||
-      data.projectId !== undefined ||
-      data.tagIds !== undefined ||
-      data.recurrence !== undefined;
-
-    if (!hasField) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'At least one field must be provided to update',
-      });
-    }
-
-    if (data.recurrence && data.dueDate === null) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['dueDate'],
-        message: 'Recurring tasks require a due date',
-      });
-    }
-  });
+  .superRefine(validateUpdateTaskFields);
 
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 

@@ -118,14 +118,16 @@ Overview:
 **Goal:** the model selects and executes tools; you can watch every step.
 **Covers:** FR-AGENT-002 to 007, FR-TOOL-001 to 003, FR-SAFE-006 (argument validation).
 
-- [ ] `agent/result.ts` (envelope helpers), `agent/context.ts`
-- [ ] Seven tools in `agent/tools/*` built by `buildTaskTools(ctx)`; `userId` injected, never in schemas
-- [ ] `deleteTask` temporarily returns `confirmation_required` without deleting (full flow in Phase 6)
-- [ ] Tool descriptions written for the model (when to use, argument meaning, date format)
-- [ ] Step limit via `MAX_AGENT_STEPS`
-- [ ] `scripts/agent-cli.ts`: run a prompt in the terminal and print every step (model text, tool name, arguments, result, final answer)
-- [ ] Tests: each tool via `execute`; mocked model scenarios for single tool, two sequential tools, parallel tools, tool error, step limit
-- [ ] Test that no tool schema contains `userId` and that no tool imports repositories
+- [x] `agent/result.ts` (envelope helpers), `agent/context.ts`
+- [x] Seven tools in `agent/tools/*` built by `buildTaskTools(ctx)`; `userId` injected, never in schemas
+- [x] `deleteTask` temporarily returns `confirmation_required` without deleting (full flow in Phase 6)
+- [x] Tool descriptions written for the model (when to use, argument meaning, date format)
+- [x] Step limit via `MAX_AGENT_STEPS` (`src/agent/run-agent.ts` using `stepCountIs`)
+- [x] `scripts/agent-cli.ts` (`npm run agent:cli`): run a prompt in the terminal and print every step (model text, tool name, arguments, result, final answer; `--mock` offline trace + `D-041` fail-closed default)
+- [x] Tests: each tool via `execute`; mocked model scenarios for single tool, two sequential tools, parallel tools, tool error, step limit
+- [x] Test that no tool schema contains `userId` and that no tool imports repositories or `db`
+
+**Phase 3 PO Gate:** Implemented and verified offline/DB (`tests/unit/agent-result-context.test.ts`, `tests/agent/tools.test.ts`, `tests/agent/run-agent.test.ts`, `tests/integration/agent-cli.test.ts`); live Gemini CLI execution remains fail-closed while `D-041` (`VERIFIED_FREE_TIER_MODELS = []`) is open. Pending formal Product Owner acceptance before starting Phase 4.
 
 **Done when:** from the CLI, "add task buy milk tomorrow 5pm" creates a task and prints the full tool trace; "complete the milk task" finds it by search then completes it; all deterministic tests pass.
 
