@@ -1,6 +1,6 @@
 # Planora Engineering Process
 
-This document records the authoritative development, verification, and release workflow established across **Phase 0**, **Phase 1**, and **Phase 1B** (`WP-1B-01`–`WP-1B-03`) for human developers and AI coding agents working in `D:\Planora`.
+This document records the authoritative development, verification, and release workflow established across **Phase 0**, **Phase 1**, and **Phase 1B** (`WP-1B-01`–`WP-1B-08`) for human developers and AI coding agents working in `D:\Planora`.
 
 ---
 
@@ -45,14 +45,15 @@ Observed operational specifics in this Windows workspace (`Node v24.19.0`, `Post
   - Commands needing npm registry access (`npm.cmd install`), local PostgreSQL TCP on `localhost:5432` (`db:migrate`, `test:integration`), NTFS junction creation (`next build` with Turbopack), local dev server (`npm.cmd run dev`), and `.git` lock/network writes (`git add`, `git commit`, `git push`) require running outside the sandbox.
 - **Typecheck vs. Production Build Sequencing:**
   - Never run `npm.cmd run typecheck` (`tsc --noEmit`) concurrently with `npm.cmd run build`; `next build` clears/regenerates `.next/`, which causes `tsc` to fail on missing `.next/dev/types/*` if executed in parallel.
-- **Drizzle Migration Cycle:**
+- **Drizzle Migration Cycle (Test DB First):**
   1. Edit [src/db/schema.ts](../src/db/schema.ts).
-  2. Run `npm.cmd run db:generate`.
-  3. Apply to both databases:
+  2. Run `npm.cmd run db:generate` and inspect the generated SQL in `drizzle/`.
+  3. Apply to `planora_test` **first**, verify integration tests pass, then apply to `planora_dev`:
      ```powershell
-     npm.cmd run db:migrate
      $env:DRIZZLE_TARGET = 'test'; npm.cmd run db:migrate
      Remove-Item Env:DRIZZLE_TARGET
+     npm.cmd run test:integration -- --no-file-parallelism
+     npm.cmd run db:migrate
      ```
 
 ---
@@ -65,15 +66,16 @@ Every code change must pass all applicable gates **after the final edit** before
    - `npx.cmd prettier --check ...` (or `--write` before checks)
    - `npm.cmd run lint` (verifies ESLint, React 19 hooks rules, and layer boundaries)
    - `npm.cmd run typecheck` (`tsc --noEmit`)
-2. **Automated Tests:**
-   - `npm.cmd run test` (unit + mocked-agent tests, offline, zero network)
-   - `npm.cmd run test:integration` (against `planora_test`, including user-isolation tests)
+2. **Automated Tests & Coverage Gate:**
+   - `npm.cmd run test` (unit + jsdom UI DOM + mocked-agent tests, offline, zero network)
+   - `npm.cmd run test:integration` (against `planora_test`, including user-isolation tests; use `npm.cmd run test:integration -- --no-file-parallelism` when avoiding `TD-TEST-003` multi-worker PostgreSQL contention, and measure `< 300ms` p95 benchmarks in isolation with `1` warm-up + `>= 5` repetitions reporting Min/Median/Max)
+   - `npm.cmd run test:coverage` (`@vitest/coverage-v8` sequential run across `unit`, `ui`, `agent`, and `integration`, enforcing `>= 80%` automated line coverage per `PO-1B-COV-01` / `AC-1B-024`)
 3. **Production Build:**
    - `npm.cmd run build`
 4. **Live UI & Visual Audit (when UI changes):**
-   - Ensure Google Chrome is open with `chrome://inspect/#remote-debugging` enabled and debugging permission approved (`DevToolsActivePort` active) before launching browser checks.
-   - Inspect in a clean isolated browser context, verify no console/hydration errors and no failed network requests, and clean up any created test entities from `planora_dev` afterward.
-   - Verify `360px` (mobile), `768px` (tablet), `1024px` (desktop), `1440px` (wide desktop), all 4 periods via dev-only `?previewPeriod=morning|afternoon|evening|night`, `System` / `Light` / `Dark` themes, `prefers-reduced-motion`, zero horizontal overflow, and surface contrast (danger buttons use `--danger-fg`/`--danger-hover-bg`; top workspace headers overlapping the `-mt-6`/`-mt-8` sky hero must sit inside `--card-bg` surface cards for Light-mode Night sky contrast).
+   - Ensure Google Chrome is open with `chrome://inspect/#remote-debugging` enabled and debugging permission approved (`DevToolsActivePort` active) before launching browser checks. Avoid retrying `evaluate_script` if restricted by host permission rules; use accessibility snapshots, CSS selector checks, viewport emulation, screenshots, console, and network inspection.
+   - Inspect in a clean isolated browser context, verify zero console/hydration errors and zero failed network requests, verify overdue card contrast (`--overdue-fg` on `--overdue-bg`) in both Light and Dark themes, and clean up all temporary tasks/projects/tags/Trash from `planora_dev` afterward.
+   - Verify `360px` (mobile `grid-cols-4` `4 + 3` nav with `>= 44px` targets), `768px` (tablet), `1024px` (desktop), `1440px` (wide desktop), `System` / `Light` / `Dark` themes, `prefers-reduced-motion`, zero horizontal overflow, and surface contrast (danger buttons use `--danger-fg`/`--danger-hover-bg`; top workspace headers overlapping the `-mt-6`/`-mt-8` sky hero must sit inside `--card-bg` surface cards for Light-mode Night sky contrast). Use `npm.cmd run dev` for all-4-period `?previewPeriod=morning|afternoon|evening|night` checks (`src/app/page.tsx` gates `?previewPeriod=` off in production builds), and `npm.cmd run start` after `next build` for production acceptance checks.
 5. **Documentation & Git Checkpoint:**
-   - Update [PHASES.md](PHASES.md), [API.md](API.md), [ARCHITECTURE.md](ARCHITECTURE.md), [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), and [REPO_MEMORY.md](REPO_MEMORY.md) (plus [README.md](../README.md) when dependencies or scripts change).
+   - Update [PHASES.md](PHASES.md), [API.md](API.md), [ARCHITECTURE.md](ARCHITECTURE.md), [PROCESS.md](PROCESS.md), [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), and [REPO_MEMORY.md](REPO_MEMORY.md) (plus [README.md](../README.md) when dependencies or scripts change).
    - Verify `git status` excludes `.env*` (except `.env.example`), then commit with requirement IDs and push once authorized.
