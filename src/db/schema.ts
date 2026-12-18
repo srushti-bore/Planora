@@ -6,6 +6,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -14,6 +15,13 @@ import {
 } from 'drizzle-orm/pg-core';
 
 export const taskPriorityEnum = pgEnum('task_priority', ['LOW', 'MEDIUM', 'HIGH']);
+export const recurrenceFrequencyEnum = pgEnum('recurrence_frequency', [
+  'DAILY',
+  'WEEKLY',
+  'MONTHLY',
+  'CUSTOM_DAYS',
+]);
+export const occurrenceStatusEnum = pgEnum('occurrence_status', ['ACTIVE', 'SKIPPED']);
 
 export const projects = pgTable(
   'projects',
@@ -44,6 +52,36 @@ export const tags = pgTable(
   (table) => [uniqueIndex('tags_user_name_lower_uidx').on(table.userId, sql`lower(${table.name})`)],
 );
 
+export const recurrenceRules = pgTable(
+  'recurrence_rules',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull().default('local-user'),
+    title: varchar('title', { length: 200 }).notNull(),
+    description: text('description'),
+    priority: taskPriorityEnum('priority').notNull().default('MEDIUM'),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    tagIds: uuid('tag_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    frequency: recurrenceFrequencyEnum('frequency').notNull(),
+    interval: integer('interval').notNull().default(1),
+    daysOfWeek: smallint('days_of_week').array(),
+    dayOfMonth: integer('day_of_month'),
+    timeOfDay: varchar('time_of_day', { length: 5 }).notNull(),
+    timezone: text('timezone').notNull(),
+    anchorDate: timestamp('anchor_date', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    maxOccurrences: integer('max_occurrences'),
+    generatedCount: integer('generated_count').notNull().default(1),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('recurrence_rules_user_active_idx').on(table.userId, table.active)],
+);
+
 export const tasks = pgTable(
   'tasks',
   {
@@ -55,6 +93,11 @@ export const tasks = pgTable(
     dueDate: timestamp('due_date', { withTimezone: true }),
     priority: taskPriorityEnum('priority').notNull().default('MEDIUM'),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    recurrenceRuleId: uuid('recurrence_rule_id').references(() => recurrenceRules.id, {
+      onDelete: 'set null',
+    }),
+    occurrenceIndex: integer('occurrence_index'),
+    occurrenceStatus: occurrenceStatusEnum('occurrence_status'),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -64,6 +107,10 @@ export const tasks = pgTable(
     index('tasks_user_active_due_idx').on(table.userId, table.deletedAt, table.dueDate),
     index('tasks_user_deleted_at_idx').on(table.userId, table.deletedAt),
     index('tasks_user_project_idx').on(table.userId, table.deletedAt, table.projectId),
+    uniqueIndex('tasks_recurrence_occurrence_uidx')
+      .on(table.recurrenceRuleId, table.occurrenceIndex)
+      .where(sql`${table.recurrenceRuleId} IS NOT NULL`),
+    index('tasks_user_recurrence_rule_idx').on(table.userId, table.recurrenceRuleId),
   ],
 );
 
@@ -112,6 +159,8 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type TagRow = typeof tags.$inferSelect;
 export type NewTagRow = typeof tags.$inferInsert;
+export type RecurrenceRuleRow = typeof recurrenceRules.$inferSelect;
+export type NewRecurrenceRuleRow = typeof recurrenceRules.$inferInsert;
 export type TaskRow = typeof tasks.$inferSelect;
 export type NewTaskRow = typeof tasks.$inferInsert;
 export type TaskTagRow = typeof taskTags.$inferSelect;

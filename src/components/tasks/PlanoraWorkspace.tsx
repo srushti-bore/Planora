@@ -13,6 +13,7 @@ import {
   type TimePeriod,
 } from '@/lib/dates';
 import type { ProjectDto } from '@/validation/project.schema';
+import type { RecurrenceScope } from '@/validation/recurrence.schema';
 import type { TagDto } from '@/validation/tag.schema';
 import {
   MAX_BULK_BATCH,
@@ -57,6 +58,7 @@ import {
   permanentDeleteTaskRequest,
   PROJECTS_ALL_URL,
   restoreTaskRequest,
+  skipTaskRequest,
   TAGS_URL,
   TaskClientError,
   TODAY_URL,
@@ -66,7 +68,15 @@ import {
 
 type NavView = 'home' | 'upcoming' | 'tasks' | 'completed' | 'trash' | 'settings';
 type UndoState =
-  { kind: 'single'; task: TaskDto } | { kind: 'bulk'; taskIds: string[]; count: number };
+  | { kind: 'single'; task: TaskDto }
+  | {
+      kind: 'bulk';
+      taskIds: string[];
+      count: number;
+      recurrenceScope: RecurrenceScope;
+      stoppedRuleIds: string[];
+      spawnedOccurrenceIds: string[];
+    };
 
 interface PlanoraWorkspaceProps {
   initialPeriod: TimePeriod;
@@ -217,6 +227,8 @@ export function PlanoraWorkspace({
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkActionBusy, setBulkActionBusy] = useState<'complete' | 'trash' | null>(null);
   const [bulkTrashConfirmOpen, setBulkTrashConfirmOpen] = useState(false);
+  const [singleDeleteScope, setSingleDeleteScope] = useState<RecurrenceScope>('occurrence');
+  const [bulkTrashScope, setBulkTrashScope] = useState<RecurrenceScope>('occurrence');
 
   const quickAddInputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -573,9 +585,19 @@ export function PlanoraWorkspace({
     setActionError(null);
     setBulkActionBusy('trash');
     try {
-      const result = await bulkTrashTasksRequest(selectedIds);
+      const result = await bulkTrashTasksRequest(
+        selectedIds,
+        selectedActiveRecurringCount > 0 ? bulkTrashScope : undefined,
+      );
       clearSelectionState();
-      setUndoState({ kind: 'bulk', taskIds: result.trashedIds, count: result.count });
+      setUndoState({
+        kind: 'bulk',
+        taskIds: result.trashedIds,
+        count: result.count,
+        recurrenceScope: result.recurrenceScope,
+        stoppedRuleIds: result.stoppedRuleIds,
+        spawnedOccurrenceIds: result.spawnedOccurrenceIds,
+      });
       await revalidateAll();
     } catch (err) {
       if (err instanceof TaskClientError && err.status === 404) {
@@ -634,6 +656,23 @@ export function PlanoraWorkspace({
     }
   };
 
+  const handleSkipTask = async (task: TaskDto) => {
+    setActionError(null);
+    setPendingTaskId(task.id);
+    try {
+      await skipTaskRequest(task.id);
+      await revalidateAll();
+    } catch (err) {
+      setActionError(
+        err instanceof TaskClientError
+          ? err.message
+          : 'Could not skip this occurrence. Please try again.',
+      );
+    } finally {
+      setPendingTaskId(null);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deletingTask) {
       return;
@@ -642,7 +681,11 @@ export function PlanoraWorkspace({
     setIsDeleting(true);
     try {
       const movedTask = deletingTask;
-      await deleteTaskRequest(movedTask.id);
+      const isActiveRecurring =
+        !movedTask.completed &&
+        movedTask.recurrence?.active === true &&
+        movedTask.recurrence.occurrenceStatus === 'ACTIVE';
+      await deleteTaskRequest(movedTask.id, isActiveRecurring ? singleDeleteScope : 'occurrence');
       setDeletingTask(null);
       setUndoState({ kind: 'single', task: movedTask });
       await revalidateAll();
@@ -687,7 +730,12 @@ export function PlanoraWorkspace({
       if (undoState.kind === 'single') {
         await restoreTaskRequest(undoState.task.id);
       } else {
-        await bulkRestoreTasksRequest(undoState.taskIds);
+        await bulkRestoreTasksRequest(undoState.taskIds, {
+          reactivateRuleIds:
+            undoState.recurrenceScope === 'series' ? undoState.stoppedRuleIds : undefined,
+          revertSpawnedTaskIds:
+            undoState.recurrenceScope === 'occurrence' ? undoState.spawnedOccurrenceIds : undefined,
+        });
       }
       setUndoState(null);
       await revalidateAll();
@@ -767,11 +815,31 @@ export function PlanoraWorkspace({
       onComplete={() => void handleBulkComplete()}
       onTrash={() => {
         setDeleteError(null);
+        setBulkTrashScope('occurrence');
         setBulkTrashConfirmOpen(true);
       }}
       onCancel={clearSelectionState}
     />
   ) : null;
+
+  const selectedActiveRecurringCount = selectedTasks.filter(
+    (task) =>
+      !task.completed &&
+      task.recurrence?.active === true &&
+      task.recurrence.occurrenceStatus === 'ACTIVE',
+  ).length;
+
+  const deletingTaskHasActiveRecurrence =
+    deletingTask !== null &&
+    !deletingTask.completed &&
+    deletingTask.recurrence?.active === true &&
+    deletingTask.recurrence.occurrenceStatus === 'ACTIVE';
+
+  const openSingleDeleteDialog = (task: TaskDto) => {
+    setDeleteError(null);
+    setSingleDeleteScope('occurrence');
+    setDeletingTask(task);
+  };
 
   const bulkTrashDescription = (() => {
     if (selectedTasks.length === 0) {
@@ -1084,11 +1152,9 @@ export function PlanoraWorkspace({
                         onRetry={() => void todayQuery.mutate()}
                         onToggleSelectTask={handleToggleSelectTask}
                         onToggleComplete={(task) => void handleToggleComplete(task)}
+                        onSkip={(task) => void handleSkipTask(task)}
                         onEdit={openEditDialog}
-                        onDelete={(task) => {
-                          setDeleteError(null);
-                          setDeletingTask(task);
-                        }}
+                        onDelete={openSingleDeleteDialog}
                         onSelectProject={openProjectFilter}
                         onSelectTag={openTagFilter}
                         onTasksChanged={revalidateAll}
@@ -1141,11 +1207,9 @@ export function PlanoraWorkspace({
                       onCreateRequest={() => quickAddInputRef.current?.focus()}
                       onToggleSelectTask={handleToggleSelectTask}
                       onToggleComplete={(task) => void handleToggleComplete(task)}
+                      onSkip={(task) => void handleSkipTask(task)}
                       onEdit={openEditDialog}
-                      onDelete={(task) => {
-                        setDeleteError(null);
-                        setDeletingTask(task);
-                      }}
+                      onDelete={openSingleDeleteDialog}
                       onSelectProject={openProjectFilter}
                       onSelectTag={openTagFilter}
                       onTasksChanged={revalidateAll}
@@ -1182,11 +1246,9 @@ export function PlanoraWorkspace({
                       onRetry={() => void todayQuery.mutate()}
                       onToggleSelectTask={handleToggleSelectTask}
                       onToggleComplete={(task) => void handleToggleComplete(task)}
+                      onSkip={(task) => void handleSkipTask(task)}
                       onEdit={openEditDialog}
-                      onDelete={(task) => {
-                        setDeleteError(null);
-                        setDeletingTask(task);
-                      }}
+                      onDelete={openSingleDeleteDialog}
                       onSelectProject={openProjectFilter}
                       onSelectTag={openTagFilter}
                       onTasksChanged={revalidateAll}
@@ -1232,11 +1294,9 @@ export function PlanoraWorkspace({
                 onRetry={() => void upcomingQuery.mutate()}
                 onCreateRequest={openCreateDialog}
                 onToggleComplete={(task) => void handleToggleComplete(task)}
+                onSkip={(task) => void handleSkipTask(task)}
                 onEdit={openEditDialog}
-                onDelete={(task) => {
-                  setDeleteError(null);
-                  setDeletingTask(task);
-                }}
+                onDelete={openSingleDeleteDialog}
                 onSelectProject={openProjectFilter}
                 onSelectTag={openTagFilter}
                 onTasksChanged={revalidateAll}
@@ -1304,11 +1364,9 @@ export function PlanoraWorkspace({
                     onCreateRequest={openCreateDialog}
                     onToggleSelectTask={handleToggleSelectTask}
                     onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onSkip={(task) => void handleSkipTask(task)}
                     onEdit={openEditDialog}
-                    onDelete={(task) => {
-                      setDeleteError(null);
-                      setDeletingTask(task);
-                    }}
+                    onDelete={openSingleDeleteDialog}
                     onSelectProject={openProjectFilter}
                     onSelectTag={openTagFilter}
                     onTasksChanged={revalidateAll}
@@ -1356,11 +1414,9 @@ export function PlanoraWorkspace({
                     onRetry={() => void allTasksQuery.mutate()}
                     onToggleSelectTask={handleToggleSelectTask}
                     onToggleComplete={(task) => void handleToggleComplete(task)}
+                    onSkip={(task) => void handleSkipTask(task)}
                     onEdit={openEditDialog}
-                    onDelete={(task) => {
-                      setDeleteError(null);
-                      setDeletingTask(task);
-                    }}
+                    onDelete={openSingleDeleteDialog}
                     onSelectProject={openProjectFilter}
                     onSelectTag={openTagFilter}
                     onTasksChanged={revalidateAll}
@@ -1444,7 +1500,43 @@ export function PlanoraWorkspace({
           setDeleteError(null);
         }}
         onConfirm={() => void handleConfirmDelete()}
-      />
+      >
+        {deletingTaskHasActiveRecurrence ? (
+          <fieldset className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--card-alt-bg)]/40 p-3">
+            <legend className="px-1 text-xs font-medium text-[var(--muted-color)]">
+              Recurring task Trash option
+            </legend>
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[var(--text-color)]">
+              <input
+                type="radio"
+                name="single-delete-scope"
+                value="occurrence"
+                checked={singleDeleteScope === 'occurrence'}
+                onChange={() => setSingleDeleteScope('occurrence')}
+                className="mt-0.5 h-4 w-4 accent-[var(--scene-accent)]"
+              />
+              <span>
+                <strong className="font-medium">This occurrence</strong> — moves only this due item
+                to Trash; series stays active and spawns the next occurrence.
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[var(--text-color)]">
+              <input
+                type="radio"
+                name="single-delete-scope"
+                value="series"
+                checked={singleDeleteScope === 'series'}
+                onChange={() => setSingleDeleteScope('series')}
+                className="mt-0.5 h-4 w-4 accent-[var(--scene-accent)]"
+              />
+              <span>
+                <strong className="font-medium">Stop series</strong> — stops future recurrence and
+                moves active occurrences to Trash.
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={bulkTrashConfirmOpen}
@@ -1459,7 +1551,44 @@ export function PlanoraWorkspace({
           setDeleteError(null);
         }}
         onConfirm={() => void handleConfirmBulkTrash()}
-      />
+      >
+        {selectedActiveRecurringCount > 0 ? (
+          <fieldset className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--card-alt-bg)]/40 p-3">
+            <legend className="px-1 text-xs font-medium text-[var(--muted-color)]">
+              {selectedActiveRecurringCount} active recurring{' '}
+              {selectedActiveRecurringCount === 1 ? 'task' : 'tasks'} selected
+            </legend>
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[var(--text-color)]">
+              <input
+                type="radio"
+                name="bulk-trash-scope"
+                value="occurrence"
+                checked={bulkTrashScope === 'occurrence'}
+                onChange={() => setBulkTrashScope('occurrence')}
+                className="mt-0.5 h-4 w-4 accent-[var(--scene-accent)]"
+              />
+              <span>
+                <strong className="font-medium">Current occurrence only</strong> — keeps series
+                active and spawns the next occurrence.
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[var(--text-color)]">
+              <input
+                type="radio"
+                name="bulk-trash-scope"
+                value="series"
+                checked={bulkTrashScope === 'series'}
+                onChange={() => setBulkTrashScope('series')}
+                className="mt-0.5 h-4 w-4 accent-[var(--scene-accent)]"
+              />
+              <span>
+                <strong className="font-medium">Stop entire recurring series</strong> — stops
+                recurrence and moves applicable series tasks to Trash.
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={permanentDeletingTask !== null}

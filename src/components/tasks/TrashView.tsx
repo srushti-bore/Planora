@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/Button';
 import { formatTaskDueDateTime } from '@/lib/dates';
+import { formatRecurrenceSummary } from '@/lib/recurrence';
 import type { TaskPriority, TrashedTaskDto } from '@/validation/task.schema';
 import { getOrganizationColorStyle } from './organization-colors';
 
@@ -137,7 +138,10 @@ export function TrashView({
                       {task.description}
                     </p>
                   ) : null}
-                  {task.project || task.tags.length > 0 || task.subtaskSummary.total > 0 ? (
+                  {task.project ||
+                  task.tags.length > 0 ||
+                  task.subtaskSummary.total > 0 ||
+                  task.recurrence ? (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {task.project ? (
                         <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-color)]">
@@ -171,6 +175,15 @@ export function TrashView({
                       {task.subtaskSummary.total > 0 ? (
                         <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-color)]">
                           {task.subtaskSummary.completed}/{task.subtaskSummary.total} subtasks
+                        </span>
+                      ) : null}
+                      {task.recurrence ? (
+                        <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-color)]">
+                          <span aria-hidden="true">↻</span>
+                          <span>
+                            {formatRecurrenceSummary(task.recurrence)} •{' '}
+                            {task.recurrence.active ? 'Restores standalone' : 'Series paused'}
+                          </span>
                         </span>
                       ) : null}
                     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Button } from './Button';
 import { ModalDialog } from './ModalDialog';
 
@@ -12,6 +12,7 @@ interface ConfirmDialogProps {
   busyLabel?: string;
   isBusy?: boolean;
   errorMessage?: string | null;
+  children?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -24,6 +25,7 @@ export function ConfirmDialog({
   busyLabel = 'Deleting...',
   isBusy = false,
   errorMessage = null,
+  children,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -32,6 +34,8 @@ export function ConfirmDialog({
   return (
     <ModalDialog open={open} title={title} titleId={titleId} onClose={onCancel}>
       <p className="text-sm leading-relaxed text-[var(--muted-color)]">{description}</p>
+
+      {children ? <div className="mt-4">{children}</div> : null}
 
       {errorMessage ? (
         <p

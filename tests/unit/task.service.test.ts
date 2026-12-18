@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TaskRow } from '@/db/schema';
-import { NotFoundError, ValidationError } from '@/lib/errors';
+import type { RecurrenceRuleRow, TaskRow } from '@/db/schema';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { taskRepository, type EnrichedTaskRow } from '@/repositories/task.repository';
 import { taskService } from '@/services/task.service';
 import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
@@ -16,6 +16,9 @@ function makeTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
     dueDate: null,
     priority: 'MEDIUM',
     projectId: null,
+    recurrenceRuleId: null,
+    occurrenceIndex: null,
+    occurrenceStatus: null,
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
@@ -29,6 +32,7 @@ function makeEnrichedTask(overrides: Partial<TaskRow> = {}): EnrichedTaskRow {
     project: null,
     tags: [],
     subtaskSummary: { total: 0, completed: 0 },
+    recurrenceRule: null,
   };
 }
 
@@ -48,10 +52,15 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
       priority: 'HIGH',
     });
 
-    expect(createSpy).toHaveBeenCalledWith('local-user', {
-      title: 'Write tests',
-      priority: 'HIGH',
-    });
+    expect(createSpy).toHaveBeenCalledWith(
+      'local-user',
+      {
+        title: 'Write tests',
+        priority: 'HIGH',
+      },
+      'Asia/Kolkata',
+      expect.any(Date),
+    );
     expect(result.title).toBe('Write tests');
     expect(result.priority).toBe('HIGH');
     expect(result.projectId).toBeNull();
@@ -179,36 +188,35 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
       .mockResolvedValueOnce(deleted)
       .mockResolvedValueOnce(null);
 
-    await expect(taskService.delete('local-user', 'task-1', now)).resolves.toBeUndefined();
-    expect(spy).toHaveBeenCalledWith('local-user', 'task-1', now);
-    await expect(taskService.delete('other-user', 'task-1', now)).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
+    await expect(
+      taskService.delete('local-user', 'task-1', 'occurrence', now),
+    ).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalledWith('local-user', 'task-1', 'occurrence', now);
+    await expect(
+      taskService.delete('other-user', 'task-1', 'occurrence', now),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('completes a pending task and remains idempotent when already completed (FR-TASK-006)', async () => {
-    const pending = makeEnrichedTask({ completed: false });
     const completed = makeEnrichedTask({ completed: true });
 
-    const findSpy = vi
-      .spyOn(taskRepository, 'findById')
-      .mockResolvedValueOnce(pending)
-      .mockResolvedValueOnce(completed)
+    const completeSpy = vi
+      .spyOn(taskRepository, 'complete')
+      .mockResolvedValueOnce({ task: completed, nextOccurrence: null })
+      .mockResolvedValueOnce({ task: completed, nextOccurrence: null })
       .mockResolvedValueOnce(null);
-    const completeSpy = vi.spyOn(taskRepository, 'complete').mockResolvedValueOnce(completed);
 
-    const first = await taskService.complete('local-user', pending.task.id);
+    const first = await taskService.complete('local-user', completed.task.id);
     expect(first.completed).toBe(true);
     expect(completeSpy).toHaveBeenCalledTimes(1);
 
-    const second = await taskService.complete('local-user', pending.task.id);
+    const second = await taskService.complete('local-user', completed.task.id);
     expect(second.completed).toBe(true);
-    expect(completeSpy).toHaveBeenCalledTimes(1);
+    expect(completeSpy).toHaveBeenCalledTimes(2);
 
-    await expect(taskService.complete('other-user', pending.task.id)).rejects.toBeInstanceOf(
+    await expect(taskService.complete('other-user', completed.task.id)).rejects.toBeInstanceOf(
       NotFoundError,
     );
-    expect(findSpy).toHaveBeenCalledTimes(3);
   });
 
   it('lists pending tasks ordered by dueDate ascending (FR-TASK-007)', async () => {
@@ -373,13 +381,19 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
 
     const spy = vi
       .spyOn(taskRepository, 'completeMany')
-      .mockResolvedValueOnce({ status: 'ok', rows: [row1, row2], updatedCount: 1 })
+      .mockResolvedValueOnce({
+        status: 'ok',
+        rows: [row1, row2],
+        nextOccurrences: [],
+        updatedCount: 1,
+      })
       .mockResolvedValueOnce({ status: 'not_found' });
 
     const res = await taskService.bulkComplete('local-user', [id1, id2, id1], now);
     expect(spy).toHaveBeenCalledWith('local-user', [id1, id2], now);
     expect(res.updatedCount).toBe(1);
     expect(res.tasks.map((t) => t.id)).toEqual([id1, id2]);
+    expect(res.nextOccurrences).toEqual([]);
 
     await expect(taskService.bulkComplete('other-user', [id1], now)).rejects.toBeInstanceOf(
       NotFoundError,
@@ -397,20 +411,29 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
 
     const trashSpy = vi
       .spyOn(taskRepository, 'softDeleteMany')
-      .mockResolvedValueOnce({ status: 'ok', trashedIds: [id1, id2] })
+      .mockResolvedValueOnce({
+        status: 'ok',
+        trashedIds: [id1, id2],
+        recurrenceScope: 'occurrence',
+        stoppedRuleIds: [],
+        spawnedOccurrenceIds: [],
+      })
       .mockResolvedValueOnce({ status: 'not_found' });
 
-    const trashRes = await taskService.bulkTrash('local-user', [id1, id2, id1], now);
-    expect(trashSpy).toHaveBeenCalledWith('local-user', [id1, id2], now);
+    const trashRes = await taskService.bulkTrash('local-user', [id1, id2, id1], 'occurrence', now);
+    expect(trashSpy).toHaveBeenCalledWith('local-user', [id1, id2], 'occurrence', now);
     expect(trashRes).toEqual({
       trashedIds: [id1, id2],
       count: 2,
       expiresAt: '2027-01-16T12:00:00.000Z',
+      recurrenceScope: 'occurrence',
+      stoppedRuleIds: [],
+      spawnedOccurrenceIds: [],
     });
 
-    await expect(taskService.bulkTrash('other-user', [id1], now)).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
+    await expect(
+      taskService.bulkTrash('other-user', [id1], 'occurrence', now),
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     const restored1 = makeEnrichedTask({ id: id1, deletedAt: null, updatedAt: now });
     const restoreSpy = vi
@@ -418,13 +441,90 @@ describe('taskService unit tests (FR-TASK-001 to FR-TASK-010, FR-EXT-001, FR-EXT
       .mockResolvedValueOnce({ status: 'ok', rows: [restored1] })
       .mockResolvedValueOnce({ status: 'not_found' });
 
-    const restoreRes = await taskService.bulkRestore('local-user', [id1, id1], now);
-    expect(restoreSpy).toHaveBeenCalledWith('local-user', [id1], expectedCutoff, now);
+    const restoreRes = await taskService.bulkRestore('local-user', [id1, id1], {}, now);
+    expect(restoreSpy).toHaveBeenCalledWith('local-user', [id1], expectedCutoff, now, {});
     expect(restoreRes.count).toBe(1);
     expect(restoreRes.tasks.map((t) => t.id)).toEqual([id1]);
 
-    await expect(taskService.bulkRestore('local-user', [id1], now)).rejects.toBeInstanceOf(
+    await expect(taskService.bulkRestore('local-user', [id1], {}, now)).rejects.toBeInstanceOf(
       NotFoundError,
     );
+  });
+
+  it('handles completeOccurrence, skipOccurrence, recurrence DTO serialization, and series edit errors (FR-EXT-006)', async () => {
+    const rule: RecurrenceRuleRow = {
+      id: '923e4567-e89b-42d3-a456-426614174000',
+      userId: 'local-user',
+      title: 'Standup',
+      description: null,
+      priority: 'MEDIUM',
+      projectId: null,
+      tagIds: [],
+      frequency: 'DAILY',
+      interval: 1,
+      daysOfWeek: null,
+      dayOfMonth: null,
+      timeOfDay: '09:00',
+      timezone: 'Asia/Kolkata',
+      anchorDate: new Date('2026-12-17T03:30:00.000Z'),
+      endsAt: null,
+      maxOccurrences: 5,
+      generatedCount: 1,
+      active: true,
+      createdAt: new Date('2026-12-17T03:30:00.000Z'),
+      updatedAt: new Date('2026-12-17T03:30:00.000Z'),
+    };
+    const occ1 = makeEnrichedTask({
+      recurrenceRuleId: rule.id,
+      occurrenceIndex: 1,
+      occurrenceStatus: 'ACTIVE',
+      completed: true,
+    });
+    occ1.recurrenceRule = rule;
+
+    const occ2 = makeEnrichedTask({
+      id: '223e4567-e89b-42d3-a456-426614174001',
+      recurrenceRuleId: rule.id,
+      occurrenceIndex: 2,
+      occurrenceStatus: 'ACTIVE',
+      completed: false,
+    });
+    occ2.recurrenceRule = rule;
+
+    vi.spyOn(taskRepository, 'complete').mockResolvedValueOnce({
+      task: occ1,
+      nextOccurrence: occ2,
+    });
+    const compRes = await taskService.completeOccurrence('local-user', occ1.task.id);
+    expect(compRes.task.recurrence?.ruleId).toBe(rule.id);
+    expect(compRes.nextOccurrence?.recurrence?.occurrenceIndex).toBe(2);
+
+    vi.spyOn(taskRepository, 'skipOccurrence')
+      .mockResolvedValueOnce({ status: 'ok', skippedTask: occ1, nextTask: occ2 })
+      .mockResolvedValueOnce({ status: 'conflict', message: 'Only recurring tasks can be skipped' })
+      .mockResolvedValueOnce({ status: 'not_found' });
+
+    const skipRes = await taskService.skipOccurrence('local-user', occ1.task.id);
+    expect(skipRes.nextTask?.id).toBe(occ2.task.id);
+    await expect(taskService.skipOccurrence('local-user', 'plain-task')).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    await expect(taskService.skipOccurrence('other-user', occ1.task.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+
+    vi.spyOn(taskRepository, 'update')
+      .mockResolvedValueOnce({
+        status: 'series_edit_not_allowed',
+        message: 'Cannot edit completed occurrence as series',
+      })
+      .mockResolvedValueOnce({ status: 'recurrence_requires_due_date' });
+
+    await expect(
+      taskService.update('local-user', occ1.task.id, { title: 'Edit', editScope: 'series' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      taskService.update('local-user', occ1.task.id, { dueDate: null, editScope: 'series' }),
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 });

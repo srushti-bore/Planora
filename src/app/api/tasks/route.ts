@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/current-user';
+import { getEnv } from '@/lib/env';
 import { handleRoute, parseJsonBody } from '@/lib/http';
 import { taskService } from '@/services/task.service';
 import { createTaskSchema, listTasksQuerySchema } from '@/validation/task.schema';
@@ -15,8 +16,9 @@ export const GET = handleRoute(async (request) => {
 
 export const POST = handleRoute(async (request) => {
   const userId = getCurrentUserId();
+  const { APP_TIMEZONE } = getEnv();
   const body = await parseJsonBody(request);
   const input = createTaskSchema.parse(body);
-  const task = await taskService.create(userId, input);
+  const task = await taskService.create(userId, input, APP_TIMEZONE);
   return NextResponse.json({ task }, { status: 201 });
 });

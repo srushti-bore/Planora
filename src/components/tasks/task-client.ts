@@ -5,6 +5,11 @@ import type {
   UpdateProjectInput,
 } from '@/validation/project.schema';
 import type {
+  RecurrenceRuleDto,
+  RecurrenceScope,
+  UpdateRecurrenceRuleInput,
+} from '@/validation/recurrence.schema';
+import type {
   CreateSubtaskFormInput,
   SubtaskDto,
   UpdateSubtaskInput,
@@ -14,8 +19,10 @@ import type {
   BulkCompleteTasksResponseDto,
   BulkRestoreTasksResponseDto,
   BulkTrashTasksResponseDto,
+  CompleteTaskResponseDto,
   CreateTaskFormInput,
   ListTasksQuery,
+  SkipTaskResponseDto,
   TaskDto,
   TodayTasksResponseDto,
   TrashedTaskDto,
@@ -187,12 +194,26 @@ export async function completeTaskRequest(id: string): Promise<TaskDto> {
   if (!response.ok) {
     throw await parseErrorResponse(response);
   }
-  const data = (await response.json()) as { task: TaskDto };
+  const data = (await response.json()) as CompleteTaskResponseDto;
   return data.task;
 }
 
-export async function deleteTaskRequest(id: string): Promise<void> {
-  const response = await fetch(`/api/tasks/${id}`, {
+export async function skipTaskRequest(id: string): Promise<SkipTaskResponseDto> {
+  const response = await fetch(`/api/tasks/${id}/skip`, {
+    method: 'POST',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as SkipTaskResponseDto;
+}
+
+export async function deleteTaskRequest(
+  id: string,
+  scope: RecurrenceScope = 'occurrence',
+): Promise<void> {
+  const url = scope === 'series' ? `/api/tasks/${id}?scope=series` : `/api/tasks/${id}`;
+  const response = await fetch(url, {
     method: 'DELETE',
   });
   if (!response.ok) {
@@ -243,11 +264,15 @@ export async function bulkCompleteTasksRequest(
   return (await response.json()) as BulkCompleteTasksResponseDto;
 }
 
-export async function bulkTrashTasksRequest(taskIds: string[]): Promise<BulkTrashTasksResponseDto> {
+export async function bulkTrashTasksRequest(
+  taskIds: string[],
+  recurrenceScope?: RecurrenceScope,
+): Promise<BulkTrashTasksResponseDto> {
+  const payload = recurrenceScope ? { taskIds, recurrenceScope } : { taskIds };
   const response = await fetch('/api/tasks/bulk-trash', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ taskIds }),
+    body: JSON.stringify(payload),
   });
   if (!response.ok) {
     throw await parseErrorResponse(response);
@@ -257,16 +282,62 @@ export async function bulkTrashTasksRequest(taskIds: string[]): Promise<BulkTras
 
 export async function bulkRestoreTasksRequest(
   taskIds: string[],
+  options?: { reactivateRuleIds?: string[]; revertSpawnedTaskIds?: string[] },
 ): Promise<BulkRestoreTasksResponseDto> {
+  const payload: {
+    taskIds: string[];
+    reactivateRuleIds?: string[];
+    revertSpawnedTaskIds?: string[];
+  } = { taskIds };
+  if (options?.reactivateRuleIds && options.reactivateRuleIds.length > 0) {
+    payload.reactivateRuleIds = options.reactivateRuleIds;
+  }
+  if (options?.revertSpawnedTaskIds && options.revertSpawnedTaskIds.length > 0) {
+    payload.revertSpawnedTaskIds = options.revertSpawnedTaskIds;
+  }
   const response = await fetch('/api/tasks/bulk-restore', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ taskIds }),
+    body: JSON.stringify(payload),
   });
   if (!response.ok) {
     throw await parseErrorResponse(response);
   }
   return (await response.json()) as BulkRestoreTasksResponseDto;
+}
+
+export async function fetchRecurrences(): Promise<RecurrenceRuleDto[]> {
+  const response = await fetch('/api/recurrences', { cache: 'no-store' });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { recurrences: RecurrenceRuleDto[] };
+  return data.recurrences;
+}
+
+export async function updateRecurrenceRequest(
+  id: string,
+  input: UpdateRecurrenceRuleInput,
+): Promise<RecurrenceRuleDto> {
+  const response = await fetch(`/api/recurrences/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const data = (await response.json()) as { recurrence: RecurrenceRuleDto };
+  return data.recurrence;
+}
+
+export async function stopRecurrenceRequest(id: string): Promise<void> {
+  const response = await fetch(`/api/recurrences/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
 }
 
 export async function addTaskTagsRequest(id: string, tagIds: string[]): Promise<TaskDto> {

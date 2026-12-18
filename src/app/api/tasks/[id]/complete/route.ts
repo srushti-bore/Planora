@@ -11,6 +11,6 @@ interface RouteParams {
 export const POST = handleRoute(async (_request, _ctx, routeParams: RouteParams) => {
   const { id: rawId } = await routeParams.params;
   const id = taskIdSchema.parse(rawId);
-  const task = await taskService.complete(getCurrentUserId(), id);
-  return NextResponse.json({ task }, { status: 200 });
+  const result = await taskService.completeOccurrence(getCurrentUserId(), id);
+  return NextResponse.json(result, { status: 200 });
 });

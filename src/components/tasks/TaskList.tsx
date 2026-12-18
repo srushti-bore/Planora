@@ -21,6 +21,7 @@ interface TaskListProps {
   onCreateRequest?: () => void;
   onToggleSelectTask?: (task: TaskDto) => void;
   onToggleComplete: (task: TaskDto) => void;
+  onSkip?: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
   onSelectProject?: (projectId: string) => void;
@@ -42,6 +43,7 @@ export function TaskList({
   onCreateRequest,
   onToggleSelectTask,
   onToggleComplete,
+  onSkip,
   onEdit,
   onDelete,
   onSelectProject,
@@ -154,6 +156,7 @@ export function TaskList({
           isSelected={selectedTaskIds?.has(task.id) ?? false}
           onToggleSelect={onToggleSelectTask}
           onToggleComplete={onToggleComplete}
+          onSkip={onSkip}
           onEdit={onEdit}
           onDelete={onDelete}
           onSelectProject={onSelectProject}

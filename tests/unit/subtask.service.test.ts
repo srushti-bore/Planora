@@ -18,6 +18,9 @@ function makeTaskRow(overrides: Partial<TaskRow> = {}): TaskRow {
     dueDate: null,
     priority: 'MEDIUM',
     projectId: null,
+    recurrenceRuleId: null,
+    occurrenceIndex: null,
+    occurrenceStatus: null,
     deletedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
@@ -34,6 +37,7 @@ function makeEnrichedTask(
     project: null,
     tags: [],
     subtaskSummary,
+    recurrenceRule: null,
   };
 }
 

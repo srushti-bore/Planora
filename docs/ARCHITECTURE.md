@@ -134,23 +134,53 @@ Rule: do not add new top-level folders or move layers without updating this sect
 
 PostgreSQL 13 or newer. UUID primary keys (`gen_random_uuid()`). Timestamps are `timestamptz`.
 
-### tasks (Phase 0 + WP-1B-02 + WP-1B-03)
+### tasks (Phase 0 + WP-1B-02 + WP-1B-03 + WP-1B-07)
 
-| Column      | Type                                            | Notes                                                                                  |
-| ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
-| id          | uuid PK                                         |                                                                                        |
-| user_id     | text not null default `'local-user'`            | Ownership; used in every query                                                         |
-| title       | varchar(200) not null                           |                                                                                        |
-| description | text null                                       | max 2000 enforced by validation                                                        |
-| completed   | boolean not null default false                  |                                                                                        |
-| due_date    | timestamptz null                                |                                                                                        |
-| priority    | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM`     |                                                                                        |
-| project_id  | uuid null FK -> projects.id, on delete set null | `WP-1B-03` optional 1:N project association (`D-045`)                                  |
-| deleted_at  | timestamptz null                                | `WP-1B-02` soft-delete timestamp (`NULL` = active; 30-day Trash retention per `D-049`) |
-| created_at  | timestamptz default now()                       |                                                                                        |
-| updated_at  | timestamptz default now()                       | updated on every change                                                                |
+| Column             | Type                                                    | Notes                                                                                  |
+| ------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| id                 | uuid PK                                                 |                                                                                        |
+| user_id            | text not null default `'local-user'`                    | Ownership; used in every query                                                         |
+| title              | varchar(200) not null                                   |                                                                                        |
+| description        | text null                                               | max 2000 enforced by validation                                                        |
+| completed          | boolean not null default false                          |                                                                                        |
+| due_date           | timestamptz null                                        | Required for recurring tasks (`WP-1B-07`)                                              |
+| priority           | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM`             |                                                                                        |
+| project_id         | uuid null FK -> projects.id, on delete set null         | `WP-1B-03` optional 1:N project association (`D-045`)                                  |
+| recurrence_rule_id | uuid null FK -> recurrence_rules.id, on delete set null | `WP-1B-07` series template link (`FR-EXT-006`, `D-050`)                                |
+| occurrence_index   | integer null                                            | Monotonic occurrence counter (`1, 2, 3, ...`)                                          |
+| occurrence_status  | enum `ACTIVE`,`SKIPPED` null                            | `SKIPPED` hidden from pending/Today/Upcoming queues                                    |
+| deleted_at         | timestamptz null                                        | `WP-1B-02` soft-delete timestamp (`NULL` = active; 30-day Trash retention per `D-049`) |
+| created_at         | timestamptz default now()                               |                                                                                        |
+| updated_at         | timestamptz default now()                               | updated on every change                                                                |
 
-Indexes: `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, deleted_at)`, `(user_id, deleted_at, project_id)`.
+Indexes: `(user_id, deleted_at, completed)`, `(user_id, deleted_at, due_date)`, `(user_id, deleted_at)`, `(user_id, deleted_at, project_id)`, partial unique `(recurrence_rule_id, occurrence_index) WHERE recurrence_rule_id IS NOT NULL`, `(user_id, recurrence_rule_id)`.
+
+### recurrence_rules (`WP-1B-07` / `FR-EXT-006`, `D-050`)
+
+| Column          | Type                                            | Notes                                                       |
+| --------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| id              | uuid PK                                         |                                                             |
+| user_id         | text not null default `'local-user'`            | Ownership; used in every query                              |
+| title           | varchar(200) not null                           | Series template title                                       |
+| description     | text null                                       | Series template notes                                       |
+| priority        | enum `LOW`,`MEDIUM`,`HIGH` default `MEDIUM`     |                                                             |
+| project_id      | uuid null FK -> projects.id, on delete set null |                                                             |
+| tag_ids         | uuid[] not null default `'{}'`                  | Template tags cloned on next-occurrence spawn               |
+| frequency       | enum `DAILY`,`WEEKLY`,`MONTHLY`,`CUSTOM_DAYS`   |                                                             |
+| interval        | integer not null default 1                      | Step (`1..365` / `52` / `24`)                               |
+| days_of_week    | smallint[] null                                 | Selected weekdays (`0..6` Sun–Sat) for `WEEKLY`             |
+| day_of_month    | integer null                                    | Day `1..31` (short-month clamped) for `MONTHLY`             |
+| time_of_day     | varchar(5) not null                             | Canonical `HH:mm` wall-clock time in `timezone`             |
+| timezone        | text not null                                   | `APP_TIMEZONE` snapshot for DST-safe advancement (`DEC-03`) |
+| anchor_date     | timestamptz not null                            | Series start anchor                                         |
+| ends_at         | timestamptz null                                | Optional inclusive end datetime                             |
+| max_occurrences | integer null                                    | Optional `1..1000` occurrence limit                         |
+| generated_count | integer not null default 1                      | Latest spawned `occurrence_index`                           |
+| active          | boolean not null default true                   | Set `false` on stop-series or end-bound exhaustion          |
+| created_at      | timestamptz default now()                       |                                                             |
+| updated_at      | timestamptz default now()                       |                                                             |
+
+Index: `(user_id, active)`.
 
 ### projects (`WP-1B-03` / `FR-EXT-001`, `D-045`)
 

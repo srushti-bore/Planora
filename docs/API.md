@@ -1,8 +1,8 @@
 # Planora REST API Reference
 
-**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists) + Phase 1B `WP-1B-05` (`Today` & `Upcoming`) + Phase 1B `WP-1B-06` (`Bulk Operations`).  
+**Scope:** Phase 0 (`Health`) + Phase 1 (`Tasks` Classic CRUD) + Phase 1B `WP-1B-02` (`Trash` & `Restore`) + Phase 1B `WP-1B-03` (`Projects` & `Tags`) + Phase 1B `WP-1B-04` (`Subtasks` & Checklists) + Phase 1B `WP-1B-05` (`Today` & `Upcoming`) + Phase 1B `WP-1B-06` (`Bulk Operations`) + Phase 1B `WP-1B-07` (`Recurring Tasks Engine`).  
 **Base URL:** `http://localhost:3000`  
-**User Scoping:** All `/api/tasks*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
+**User Scoping:** All `/api/tasks*`, `/api/recurrences*`, `/api/trash*`, `/api/projects*`, and `/api/tags*` endpoints derive `userId` server-side via `getCurrentUserId()` (never from query parameters, headers, or request bodies).
 
 ---
 
@@ -79,6 +79,7 @@ Returns application and PostgreSQL connection health.
     "total": 0,
     "completed": 0
   },
+  "recurrence": null,
   "createdAt": "2026-12-16T10:00:00.000Z",
   "updatedAt": "2026-12-16T10:00:00.000Z"
 }
@@ -124,10 +125,11 @@ Create a new task.
   ```
   - `title` (required): trimmed string, 1–200 characters.
   - `description` (optional/nullable): trimmed string, max 2000 characters.
-  - `dueDate` (optional/nullable): ISO 8601 datetime with offset.
+  - `dueDate` (optional/nullable): ISO 8601 datetime with offset (required when `recurrence` is provided).
   - `priority` (optional): `'LOW' | 'MEDIUM' | 'HIGH'` (defaults to `'MEDIUM'`).
   - `projectId` (optional/nullable): owned Project UUID.
   - `tagIds` (optional): array of owned Tag UUIDs (deduplicated, max 20 per task).
+  - `recurrence` (optional/nullable, `WP-1B-07`): `{ "frequency": "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM_DAYS", "interval"?: number, "daysOfWeek"?: number[] | null, "dayOfMonth"?: number | null, "timeOfDay"?: "HH:mm", "endsAt"?: string | null, "maxOccurrences"?: number | null }` (creates `recurrence_rules` + occurrence `#1` atomically).
 - **Responses:**
   - `201 Created`: `{ "task": TaskDto }`
   - `400 Bad Request`: `VALIDATION_ERROR`
@@ -149,7 +151,7 @@ Retrieve a single active (non-trashed) task by UUID. Trashed tasks return `404 N
 
 ### `PATCH /api/tasks/:id`
 
-Partially update a task. Only supplied fields are modified; at least one field must be provided.
+Partially update a task. Only supplied fields are modified; at least one field must be provided. Supports `editScope` (`'occurrence'` default | `'series'`) and `recurrence` updates (`PO-1B-EDGE-03`).
 
 - **Path Parameter:** `id` (UUID)
 - **Request Body (at least one field required):**
@@ -161,7 +163,9 @@ Partially update a task. Only supplied fields are modified; at least one field m
     "priority": "MEDIUM",
     "completed": false,
     "projectId": null,
-    "tagIds": []
+    "tagIds": [],
+    "editScope": "occurrence",
+    "recurrence": null
   }
   ```
 - **Responses:**
@@ -176,6 +180,7 @@ Partially update a task. Only supplied fields are modified; at least one field m
 Soft-delete (Move to Trash) an active task by setting `deleted_at`. Tasks remain eligible for restoration for 30 days (`D-049`, `FR-EXT-005`).
 
 - **Path Parameter:** `id` (UUID)
+- **Query Parameter (optional):** `scope`: `'occurrence'` (default — trashes only this occurrence; if active recurring pending, keeps series active and spawns next occurrence per `PO-1B-07-08-DEC-06`) | `'series'` (stops `recurrence_rules.active = false` and trashes active pending series tasks per `PO-1B-EDGE-02` & `DEC-06`)
 - **Responses:**
   - `204 No Content` (empty body)
   - `400 Bad Request`: `VALIDATION_ERROR`
@@ -185,19 +190,32 @@ Soft-delete (Move to Trash) an active task by setting `deleted_at`. Tasks remain
 
 ### `POST /api/tasks/:id/complete`
 
-Idempotently mark an active task as completed. Repeating the request on an already-completed task returns `200 OK` with the existing task.
+Idempotently mark an active task as completed. If active recurring (`D-050`), atomically spawns the next occurrence (preserving wall-clock `timeOfDay` in `APP_TIMEZONE` from `max(dueDate, now)` per `DEC-03` and cloning subtasks unchecked per `PO-1B-EDGE-04`). Repeating on an already-completed task returns `200 OK` with `nextOccurrence: null`.
 
 - **Path Parameter:** `id` (UUID)
 - **Responses:**
-  - `200 OK`: `{ "task": TaskDto }`
+  - `200 OK`: `{ "task": TaskDto, "nextOccurrence": TaskDto | null }`
   - `400 Bad Request`: `VALIDATION_ERROR`
   - `404 Not Found`: `NOT_FOUND`
 
 ---
 
+### `POST /api/tasks/:id/skip` (`WP-1B-07`)
+
+Marks an active pending recurring task occurrence `occurrenceStatus = 'SKIPPED'` (hiding it from pending/Home/Upcoming queues without marking completed) and atomically spawns the next occurrence if rule limits permit.
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `200 OK`: `{ "skippedTask": TaskDto, "nextTask": TaskDto | null }`
+  - `400 Bad Request`: `VALIDATION_ERROR`
+  - `404 Not Found`: `NOT_FOUND`
+  - `409 Conflict`: `CONFLICT` (non-recurring, already completed, or already skipped task)
+
+---
+
 ### `POST /api/tasks/:id/restore`
 
-Idempotently restore a soft-deleted task from Trash within the 30-day retention window (`D-049`, `FR-EXT-005`). Expired tasks (`deleted_at <= now - 30 days`) are lazily purged and return `404 Not Found`. Repeating restore on an already-active task returns `200 OK`.
+Idempotently restore a soft-deleted task from Trash within the 30-day retention window (`D-049`, `FR-EXT-005`). Expired tasks (`deleted_at <= now - 30 days`) are lazily purged and return `404 Not Found`. Repeating restore on an already-active task returns `200 OK`. Manual restore keeps stopped recurrence rules inactive (`paused`) and detaches tasks whose active series already spawned a newer occurrence (`PO-1B-07-08-DEC-04`, `DEC-06`).
 
 - **Path Parameter:** `id` (UUID)
 - **Responses:**
@@ -272,11 +290,11 @@ Returns active tasks falling within the fixed `14`-day inclusive horizon (`Day +
 
 ### `POST /api/tasks/bulk-complete`
 
-Idempotently marks `1..100` active owned tasks completed inside an atomic transaction without modifying child `task_subtasks` (`PO-1B-EDGE-05`).
+Idempotently marks `1..100` active owned tasks completed inside an atomic transaction without modifying child `task_subtasks` (`PO-1B-EDGE-05`), spawning next occurrences transactionally for active recurring tasks (`PO-1B-07-08-DEC-02`).
 
 - **Request Body:** `{ "taskIds": ["<uuid>", ...] }` (`1..100` valid UUIDs, `.strict()`)
 - **Responses:**
-  - `200 OK`: `{ "tasks": TaskDto[], "updatedCount": number }`
+  - `200 OK`: `{ "tasks": TaskDto[], "updatedCount": number, "nextOccurrences": TaskDto[] }`
   - `400 Bad Request`: `VALIDATION_ERROR` (`0` IDs, `> 100` IDs including duplicates, malformed UUID, unknown keys)
   - `404 Not Found`: `NOT_FOUND` (any ID missing, trashed, or owned by another user — `0` rows modified)
 
@@ -284,11 +302,11 @@ Idempotently marks `1..100` active owned tasks completed inside an atomic transa
 
 ### `POST /api/tasks/bulk-trash`
 
-Atomically soft-deletes (`deleted_at = now`) `1..100` active owned tasks (`D-048`, `D-049`), preserving `project_id`, `task_tags`, and `task_subtasks`.
+Atomically soft-deletes (`deleted_at = now`) `1..100` active owned tasks (`D-048`, `D-049`), preserving `project_id`, `task_tags`, and `task_subtasks`. Defaults to `'occurrence'` (`PO-1B-07-08-DEC-02`, `DEC-06`) so a recurring series is never stopped silently.
 
-- **Request Body:** `{ "taskIds": ["<uuid>", ...] }` (`1..100` valid UUIDs, `.strict()`)
+- **Request Body:** `{ "taskIds": ["<uuid>", ...], "recurrenceScope"?: "occurrence" | "series" }` (`.strict()`)
 - **Responses:**
-  - `200 OK`: `{ "trashedIds": string[], "count": number, "expiresAt": string }`
+  - `200 OK`: `{ "trashedIds": string[], "count": number, "expiresAt": string, "recurrenceScope": "occurrence" | "series", "stoppedRuleIds": string[], "spawnedOccurrenceIds": string[] }`
   - `400 Bad Request`: `VALIDATION_ERROR`
   - `404 Not Found`: `NOT_FOUND` (any ID missing, already trashed, or owned by another user — `0` rows modified)
 
@@ -296,13 +314,35 @@ Atomically soft-deletes (`deleted_at = now`) `1..100` active owned tasks (`D-048
 
 ### `POST /api/tasks/bulk-restore`
 
-Atomically restores `1..100` owned tasks from Trash within the 30-day retention window (`PO-1B-06-02`; idempotent if an owned task is already active) and runs per-user lazy expiry purge on older Trash items.
+Atomically restores `1..100` owned tasks from Trash within the 30-day retention window (`PO-1B-06-02`; idempotent if an owned task is already active) and runs per-user lazy expiry purge on older Trash items. Supports Immediate Bulk Undo tokens (`reactivateRuleIds` for `'series'` Trash or `revertSpawnedTaskIds` for `'occurrence'` Trash per `PO-1B-07-08-DEC-06`); without undo tokens (Later Manual Restore), restores standalone/paused (`DEC-04`, `DEC-06`).
 
-- **Request Body:** `{ "taskIds": ["<uuid>", ...] }` (`1..100` valid UUIDs, `.strict()`)
+- **Request Body:** `{ "taskIds": ["<uuid>", ...], "reactivateRuleIds"?: ["<uuid>", ...], "revertSpawnedTaskIds"?: ["<uuid>", ...] }` (`.strict()`)
 - **Responses:**
   - `200 OK`: `{ "tasks": TaskDto[], "count": number }`
   - `400 Bad Request`: `VALIDATION_ERROR`
-  - `404 Not Found`: `NOT_FOUND` (any ID missing, expired `> 30` days, or owned by another user — `0` rows restored)
+  - `404 Not Found`: `NOT_FOUND` (any ID missing, expired `> 30` days, or owned/referenced by another user — `0` rows restored)
+
+---
+
+## Recurrences (`WP-1B-07` / `FR-EXT-006`)
+
+### `GET /api/recurrences`
+
+Lists owned recurrence rules ordered by `active DESC, created_at DESC`.
+
+- **Responses:** `200 OK`: `{ "recurrences": RecurrenceRuleDto[] }`
+
+### `PATCH /api/recurrences/:id`
+
+Updates an owned recurrence rule (`title`, `description`, `priority`, `projectId`, `tagIds`, `frequency`, `interval`, `daysOfWeek`, `dayOfMonth`, `timeOfDay`, `endsAt`, `maxOccurrences`, `active`) and syncs active pending `'ACTIVE'` occurrence metadata when template content changes.
+
+- **Responses:** `200 OK`: `{ "recurrence": RecurrenceRuleDto }` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`
+
+### `DELETE /api/recurrences/:id`
+
+Stops future spawning by setting `recurrence_rules.active = false` without deleting past tasks.
+
+- **Responses:** `204 No Content` | `400` `VALIDATION_ERROR` | `404` `NOT_FOUND`
 
 ---
 

@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { getDb, type PlanoraDatabase } from '@/db/client';
 import { tasks, taskSubtasks, type SubtaskRow, type TaskRow } from '@/db/schema';
+import { spawnNextOccurrenceTx } from '@/repositories/recurrence.repository';
 import { hydrateSingleWithExecutor, type EnrichedTaskRow } from '@/repositories/task.repository';
 import {
   MAX_SUBTASKS_PER_TASK,
@@ -224,6 +225,9 @@ export const subtaskRepository = {
 
       const shouldAutoComplete = input.completed === true;
       const finalParent = await touchParentTask(tx, userId, parent, now, shouldAutoComplete);
+      if (!parent.completed && finalParent.completed) {
+        await spawnNextOccurrenceTx(tx, userId, finalParent, now);
+      }
       const hydratedParent = await hydrateSingleWithExecutor(tx, userId, finalParent);
       if (!hydratedParent) {
         return { status: 'task_not_found' };

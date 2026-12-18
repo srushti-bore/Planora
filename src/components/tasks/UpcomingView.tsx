@@ -30,6 +30,7 @@ interface UpcomingViewProps {
   onRetry: () => void;
   onCreateRequest: () => void;
   onToggleComplete: (task: TaskDto) => void;
+  onSkip?: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
   onSelectProject: (projectId: string) => void;
@@ -60,6 +61,7 @@ export function UpcomingView({
   onRetry,
   onCreateRequest,
   onToggleComplete,
+  onSkip,
   onEdit,
   onDelete,
   onSelectProject,
@@ -225,6 +227,7 @@ export function UpcomingView({
                   onRetry={onRetry}
                   onToggleSelectTask={onToggleSelectTask}
                   onToggleComplete={onToggleComplete}
+                  onSkip={onSkip}
                   onEdit={onEdit}
                   onDelete={onDelete}
                   onSelectProject={onSelectProject}

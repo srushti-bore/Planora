@@ -8,20 +8,23 @@ import {
   getZonedDayBounds,
   nowUtc,
 } from '@/lib/dates';
-import { NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { taskRepository, type EnrichedTaskRow } from '@/repositories/task.repository';
 import { toProjectSummaryDto } from '@/services/project.service';
 import { toTagSummaryDto } from '@/services/tag.service';
 import { MAX_TAGS_PER_TASK } from '@/validation/organization.schema';
+import type { RecurrenceScope, TaskRecurrenceSummaryDto } from '@/validation/recurrence.schema';
 import {
   MAX_BULK_BATCH,
   UPCOMING_HORIZON_DAYS,
   type BulkCompleteTasksResponseDto,
   type BulkRestoreTasksResponseDto,
   type BulkTrashTasksResponseDto,
+  type CompleteTaskResponseDto,
   type CreateTaskInput,
   type ListTasksQuery,
   type ListTrashQuery,
+  type SkipTaskResponseDto,
   type TaskDto,
   type TodayTasksResponseDto,
   type TrashedTaskDto,
@@ -44,7 +47,30 @@ function normalizeBulkTaskIds(taskIds: string[]): string[] {
   return uniqueIds;
 }
 
-export function toTaskDto({ task, project, tags, subtaskSummary }: EnrichedTaskRow): TaskDto {
+function toTaskRecurrenceSummaryDto(row: EnrichedTaskRow): TaskRecurrenceSummaryDto | null {
+  const { task, recurrenceRule } = row;
+  if (!recurrenceRule || task.occurrenceIndex === null || task.occurrenceStatus === null) {
+    return null;
+  }
+
+  return {
+    ruleId: recurrenceRule.id,
+    occurrenceIndex: task.occurrenceIndex,
+    occurrenceStatus: task.occurrenceStatus,
+    frequency: recurrenceRule.frequency,
+    interval: recurrenceRule.interval,
+    daysOfWeek: recurrenceRule.daysOfWeek ?? null,
+    dayOfMonth: recurrenceRule.dayOfMonth ?? null,
+    timeOfDay: recurrenceRule.timeOfDay,
+    timezone: recurrenceRule.timezone,
+    endsAt: recurrenceRule.endsAt ? recurrenceRule.endsAt.toISOString() : null,
+    maxOccurrences: recurrenceRule.maxOccurrences ?? null,
+    active: recurrenceRule.active,
+  };
+}
+
+export function toTaskDto(row: EnrichedTaskRow): TaskDto {
+  const { task, project, tags, subtaskSummary } = row;
   return {
     id: task.id,
     userId: task.userId,
@@ -57,6 +83,7 @@ export function toTaskDto({ task, project, tags, subtaskSummary }: EnrichedTaskR
     project: project ? toProjectSummaryDto(project) : null,
     tags: tags.map(toTagSummaryDto),
     subtaskSummary,
+    recurrence: toTaskRecurrenceSummaryDto(row),
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
   };
@@ -73,12 +100,23 @@ export function toTrashedTaskDto(enriched: EnrichedTaskRow, now: Date = nowUtc()
 }
 
 export const taskService = {
-  async create(userId: string, input: CreateTaskInput): Promise<TaskDto> {
+  async create(
+    userId: string,
+    input: CreateTaskInput,
+    timeZone: string = 'Asia/Kolkata',
+    now: Date = nowUtc(),
+  ): Promise<TaskDto> {
     if (input.tagIds && input.tagIds.length > MAX_TAGS_PER_TASK) {
       throw new ValidationError(`A task can have at most ${MAX_TAGS_PER_TASK} tags`);
     }
+    if (input.recurrence && !input.dueDate) {
+      throw new ValidationError('Recurring tasks require a due date');
+    }
 
-    const result = await taskRepository.create(userId, input);
+    const result = await taskRepository.create(userId, input, timeZone, now);
+    if (result.status === 'recurrence_requires_due_date') {
+      throw new ValidationError('Recurring tasks require a due date');
+    }
     if (result.status === 'project_not_found') {
       throw new NotFoundError('Project not found');
     }
@@ -102,12 +140,18 @@ export const taskService = {
     return toTaskDto(row);
   },
 
-  async update(userId: string, id: string, input: UpdateTaskInput): Promise<TaskDto> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateTaskInput,
+    timeZone: string = 'Asia/Kolkata',
+    now: Date = nowUtc(),
+  ): Promise<TaskDto> {
     if (input.tagIds && input.tagIds.length > MAX_TAGS_PER_TASK) {
       throw new ValidationError(`A task can have at most ${MAX_TAGS_PER_TASK} tags`);
     }
 
-    const result = await taskRepository.update(userId, id, input);
+    const result = await taskRepository.update(userId, id, input, timeZone, now);
     if (result.status === 'not_found') {
       throw new NotFoundError('Task not found');
     }
@@ -116,6 +160,12 @@ export const taskService = {
     }
     if (result.status === 'tag_not_found') {
       throw new NotFoundError('One or more tags were not found');
+    }
+    if (result.status === 'recurrence_requires_due_date') {
+      throw new ValidationError('Recurring tasks require a due date');
+    }
+    if (result.status === 'series_edit_not_allowed') {
+      throw new ValidationError(result.message);
     }
 
     return toTaskDto(result.data);
@@ -156,26 +206,54 @@ export const taskService = {
     return toTaskDto(result.data);
   },
 
-  async delete(userId: string, id: string, now: Date = nowUtc()): Promise<void> {
-    const deleted = await taskRepository.softDelete(userId, id, now);
+  async delete(
+    userId: string,
+    id: string,
+    scope: RecurrenceScope = 'occurrence',
+    now: Date = nowUtc(),
+  ): Promise<void> {
+    const deleted = await taskRepository.softDelete(userId, id, scope, now);
     if (!deleted) {
       throw new NotFoundError('Task not found');
     }
   },
 
-  async complete(userId: string, id: string): Promise<TaskDto> {
-    const existing = await taskRepository.findById(userId, id);
-    if (!existing) {
+  async completeOccurrence(
+    userId: string,
+    id: string,
+    now: Date = nowUtc(),
+  ): Promise<CompleteTaskResponseDto> {
+    const result = await taskRepository.complete(userId, id, now);
+    if (!result) {
       throw new NotFoundError('Task not found');
     }
-    if (existing.task.completed) {
-      return toTaskDto(existing);
-    }
-    const updated = await taskRepository.complete(userId, id);
-    if (!updated) {
+    return {
+      task: toTaskDto(result.task),
+      nextOccurrence: result.nextOccurrence ? toTaskDto(result.nextOccurrence) : null,
+    };
+  },
+
+  async complete(userId: string, id: string, now: Date = nowUtc()): Promise<TaskDto> {
+    const result = await this.completeOccurrence(userId, id, now);
+    return result.task;
+  },
+
+  async skipOccurrence(
+    userId: string,
+    id: string,
+    now: Date = nowUtc(),
+  ): Promise<SkipTaskResponseDto> {
+    const result = await taskRepository.skipOccurrence(userId, id, now);
+    if (result.status === 'not_found') {
       throw new NotFoundError('Task not found');
     }
-    return toTaskDto(updated);
+    if (result.status === 'conflict') {
+      throw new ConflictError(result.message);
+    }
+    return {
+      skippedTask: toTaskDto(result.skippedTask),
+      nextTask: result.nextTask ? toTaskDto(result.nextTask) : null,
+    };
   },
 
   async getPending(userId: string, limit?: number): Promise<TaskDto[]> {
@@ -299,16 +377,18 @@ export const taskService = {
     return {
       tasks: result.rows.map(toTaskDto),
       updatedCount: result.updatedCount,
+      nextOccurrences: result.nextOccurrences.map(toTaskDto),
     };
   },
 
   async bulkTrash(
     userId: string,
     taskIds: string[],
+    recurrenceScope: RecurrenceScope = 'occurrence',
     now: Date = nowUtc(),
   ): Promise<BulkTrashTasksResponseDto> {
     const uniqueIds = normalizeBulkTaskIds(taskIds);
-    const result = await taskRepository.softDeleteMany(userId, uniqueIds, now);
+    const result = await taskRepository.softDeleteMany(userId, uniqueIds, recurrenceScope, now);
     if (result.status === 'not_found') {
       throw new NotFoundError('One or more tasks were not found');
     }
@@ -316,17 +396,21 @@ export const taskService = {
       trashedIds: result.trashedIds,
       count: result.trashedIds.length,
       expiresAt: getTrashExpiresAt(now).toISOString(),
+      recurrenceScope: result.recurrenceScope,
+      stoppedRuleIds: result.stoppedRuleIds,
+      spawnedOccurrenceIds: result.spawnedOccurrenceIds,
     };
   },
 
   async bulkRestore(
     userId: string,
     taskIds: string[],
+    options: { reactivateRuleIds?: string[]; revertSpawnedTaskIds?: string[] } = {},
     now: Date = nowUtc(),
   ): Promise<BulkRestoreTasksResponseDto> {
     const uniqueIds = normalizeBulkTaskIds(taskIds);
     const cutoff = getTrashCutoffDate(now);
-    const result = await taskRepository.restoreMany(userId, uniqueIds, cutoff, now);
+    const result = await taskRepository.restoreMany(userId, uniqueIds, cutoff, now, options);
     if (result.status === 'not_found') {
       throw new NotFoundError('One or more tasks were not found');
     }

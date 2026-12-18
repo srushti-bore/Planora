@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { formatTaskDueDateTime, isTaskOverdue } from '@/lib/dates';
+import { formatRecurrenceSummary } from '@/lib/recurrence';
 import type { TaskDto, TaskPriority } from '@/validation/task.schema';
 import { getOrganizationColorStyle } from './organization-colors';
 import { SubtaskChecklist } from './SubtaskChecklist';
@@ -14,6 +15,7 @@ interface TaskItemProps {
   isSelected?: boolean;
   onToggleSelect?: (task: TaskDto) => void;
   onToggleComplete: (task: TaskDto) => void;
+  onSkip?: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onDelete: (task: TaskDto) => void;
   onSelectProject?: (projectId: string) => void;
@@ -47,6 +49,7 @@ export function TaskItem({
   isSelected = false,
   onToggleSelect,
   onToggleComplete,
+  onSkip,
   onEdit,
   onDelete,
   onSelectProject,
@@ -61,6 +64,12 @@ export function TaskItem({
   const projectStyle = task.project ? getOrganizationColorStyle(task.project.colorKey) : null;
   const { total: subtaskTotal, completed: subtaskCompleted } = task.subtaskSummary;
   const allSubtasksDone = subtaskTotal > 0 && subtaskCompleted === subtaskTotal;
+  const recurrenceLabel = task.recurrence ? formatRecurrenceSummary(task.recurrence) : null;
+  const canSkip =
+    Boolean(onSkip) &&
+    !task.completed &&
+    task.recurrence?.active === true &&
+    task.recurrence.occurrenceStatus === 'ACTIVE';
 
   return (
     <li
@@ -219,6 +228,28 @@ export function TaskItem({
                 );
               })}
 
+              {task.recurrence && recurrenceLabel ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-color)] bg-[var(--card-alt-bg)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--muted-color)]"
+                  title={
+                    task.recurrence.active
+                      ? `Repeats ${recurrenceLabel}`
+                      : `Recurrence paused (${recurrenceLabel})`
+                  }
+                >
+                  <span aria-hidden="true">↻</span>
+                  <span>
+                    {task.recurrence.active ? recurrenceLabel : `${recurrenceLabel} (Paused)`}
+                  </span>
+                </span>
+              ) : null}
+
+              {task.recurrence?.occurrenceStatus === 'SKIPPED' ? (
+                <span className="inline-flex items-center rounded-[var(--radius-pill)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-color)]">
+                  Skipped
+                </span>
+              ) : null}
+
               <button
                 type="button"
                 aria-expanded={expanded}
@@ -283,6 +314,17 @@ export function TaskItem({
           </div>
 
           <div className="flex items-center gap-1">
+            {canSkip && onSkip ? (
+              <button
+                type="button"
+                onClick={() => onSkip(task)}
+                disabled={isPendingAction}
+                aria-label={`Skip "${task.title}"`}
+                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-1.5 text-xs font-medium text-[var(--muted-color)] hover:bg-[var(--card-alt-bg)] hover:text-[var(--text-color)] sm:min-h-[34px] sm:min-w-[34px]"
+              >
+                Skip
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onEdit(task)}

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { projectIdSchema, type ProjectSummaryDto } from './project.schema';
+import {
+  recurrenceIdSchema,
+  recurrenceRuleInputSchema,
+  recurrenceScopeSchema,
+  type RecurrenceScope,
+  type TaskRecurrenceSummaryDto,
+} from './recurrence.schema';
 import type { SubtaskSummaryDto } from './subtask.schema';
 import { tagIdSchema, taskTagIdsSchema, type TagSummaryDto } from './tag.schema';
 
@@ -24,23 +31,34 @@ const isoDateTimeSchema = z
   .string()
   .datetime({ offset: true, message: 'Due date must be a valid ISO 8601 datetime' });
 
-export const createTaskSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, 'Title is required')
-    .max(200, 'Title must be at most 200 characters'),
-  description: z
-    .string()
-    .trim()
-    .max(2000, 'Description must be at most 2000 characters')
-    .nullable()
-    .optional(),
-  dueDate: isoDateTimeSchema.nullable().optional(),
-  priority: taskPrioritySchema.default('MEDIUM'),
-  projectId: projectIdSchema.nullable().optional(),
-  tagIds: taskTagIdsSchema.optional(),
-});
+export const createTaskSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Title is required')
+      .max(200, 'Title must be at most 200 characters'),
+    description: z
+      .string()
+      .trim()
+      .max(2000, 'Description must be at most 2000 characters')
+      .nullable()
+      .optional(),
+    dueDate: isoDateTimeSchema.nullable().optional(),
+    priority: taskPrioritySchema.default('MEDIUM'),
+    projectId: projectIdSchema.nullable().optional(),
+    tagIds: taskTagIdsSchema.optional(),
+    recurrence: recurrenceRuleInputSchema.nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.recurrence && !data.dueDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dueDate'],
+        message: 'Recurring tasks require a due date',
+      });
+    }
+  });
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type CreateTaskFormInput = z.input<typeof createTaskSchema>;
@@ -64,18 +82,35 @@ export const updateTaskSchema = z
     completed: z.boolean().optional(),
     projectId: projectIdSchema.nullable().optional(),
     tagIds: taskTagIdsSchema.optional(),
+    editScope: recurrenceScopeSchema.optional(),
+    recurrence: recurrenceRuleInputSchema.nullable().optional(),
   })
-  .refine(
-    (data) =>
+  .superRefine((data, ctx) => {
+    const hasField =
       data.title !== undefined ||
       data.description !== undefined ||
       data.dueDate !== undefined ||
       data.priority !== undefined ||
       data.completed !== undefined ||
       data.projectId !== undefined ||
-      data.tagIds !== undefined,
-    { message: 'At least one field must be provided to update' },
-  );
+      data.tagIds !== undefined ||
+      data.recurrence !== undefined;
+
+    if (!hasField) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'At least one field must be provided to update',
+      });
+    }
+
+    if (data.recurrence && data.dueDate === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dueDate'],
+        message: 'Recurring tasks require a due date',
+      });
+    }
+  });
 
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
@@ -124,6 +159,31 @@ export const bulkTaskIdsSchema = z
 
 export type BulkTaskIdsInput = z.infer<typeof bulkTaskIdsSchema>;
 
+export const bulkTrashTasksSchema = z
+  .object({
+    taskIds: z
+      .array(taskIdSchema)
+      .min(1, 'Select at least one task')
+      .max(MAX_BULK_BATCH, `Cannot process more than ${MAX_BULK_BATCH} tasks in a single request`),
+    recurrenceScope: recurrenceScopeSchema.optional(),
+  })
+  .strict();
+
+export type BulkTrashTasksInput = z.infer<typeof bulkTrashTasksSchema>;
+
+export const bulkRestoreTasksSchema = z
+  .object({
+    taskIds: z
+      .array(taskIdSchema)
+      .min(1, 'Select at least one task')
+      .max(MAX_BULK_BATCH, `Cannot process more than ${MAX_BULK_BATCH} tasks in a single request`),
+    reactivateRuleIds: z.array(recurrenceIdSchema).max(MAX_BULK_BATCH).optional(),
+    revertSpawnedTaskIds: z.array(taskIdSchema).max(MAX_BULK_BATCH).optional(),
+  })
+  .strict();
+
+export type BulkRestoreTasksInput = z.infer<typeof bulkRestoreTasksSchema>;
+
 export interface TaskDto {
   id: string;
   userId: string;
@@ -136,6 +196,7 @@ export interface TaskDto {
   project: ProjectSummaryDto | null;
   tags: TagSummaryDto[];
   subtaskSummary: SubtaskSummaryDto;
+  recurrence: TaskRecurrenceSummaryDto | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -144,6 +205,16 @@ export interface TrashedTaskDto extends TaskDto {
   deletedAt: string;
   expiresAt: string;
   daysRemaining: number;
+}
+
+export interface CompleteTaskResponseDto {
+  task: TaskDto;
+  nextOccurrence: TaskDto | null;
+}
+
+export interface SkipTaskResponseDto {
+  skippedTask: TaskDto;
+  nextTask: TaskDto | null;
 }
 
 export interface TodayTasksResponseDto {
@@ -175,12 +246,16 @@ export interface UpcomingTasksResponseDto {
 export interface BulkCompleteTasksResponseDto {
   tasks: TaskDto[];
   updatedCount: number;
+  nextOccurrences: TaskDto[];
 }
 
 export interface BulkTrashTasksResponseDto {
   trashedIds: string[];
   count: number;
   expiresAt: string;
+  recurrenceScope: RecurrenceScope;
+  stoppedRuleIds: string[];
+  spawnedOccurrenceIds: string[];
 }
 
 export interface BulkRestoreTasksResponseDto {

@@ -29,6 +29,13 @@
       "when": 1797497930800,
       "tag": "0003_loud_toxin",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797528168752,
+      "tag": "0004_flashy_karnak",
+      "breakpoints": true
     }
   ]
 }

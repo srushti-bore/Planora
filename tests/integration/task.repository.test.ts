@@ -111,7 +111,7 @@ describe('taskRepository integration tests (FR-TASK-001 to FR-TASK-010, FR-EXT-0
       dueDate: '2026-12-20T09:00:00.000Z',
     });
 
-    const trashed = await taskRepository.softDelete(USER_A, task.id, now);
+    const trashed = await taskRepository.softDelete(USER_A, task.id, 'occurrence', now);
     expect(trashed?.task.deletedAt?.toISOString()).toBe(now.toISOString());
 
     // Excluded from active reads/mutations
@@ -123,7 +123,7 @@ describe('taskRepository integration tests (FR-TASK-001 to FR-TASK-010, FR-EXT-0
       status: 'not_found',
     });
     expect(await taskRepository.complete(USER_A, task.id)).toBeNull();
-    expect(await taskRepository.softDelete(USER_A, task.id, now)).toBeNull();
+    expect(await taskRepository.softDelete(USER_A, task.id, 'occurrence', now)).toBeNull();
 
     // Visible in Trash for owner, isolated from User B
     const trashA = await taskRepository.listTrash(USER_A, cutoff);
@@ -208,7 +208,7 @@ describe('taskRepository integration tests (FR-TASK-001 to FR-TASK-010, FR-EXT-0
       title: 'Concurrent restore',
       priority: 'LOW',
     });
-    await taskRepository.softDelete(USER_A, t1.id, now);
+    await taskRepository.softDelete(USER_A, t1.id, 'occurrence', now);
     const [r1, r2] = await Promise.all([
       taskRepository.restore(USER_A, t1.id, cutoff, now),
       taskRepository.restore(USER_A, t1.id, cutoff, now),
@@ -219,7 +219,7 @@ describe('taskRepository integration tests (FR-TASK-001 to FR-TASK-010, FR-EXT-0
 
     // Concurrent restore vs hardDelete leaves DB consistent with exactly one winner outcome
     const t2 = await mustCreateTask(USER_A, { title: 'Race task', priority: 'HIGH' });
-    await taskRepository.softDelete(USER_A, t2.id, now);
+    await taskRepository.softDelete(USER_A, t2.id, 'occurrence', now);
     const [raceRestore, raceHardDelete] = await Promise.all([
       taskRepository.restore(USER_A, t2.id, cutoff, now),
       taskRepository.hardDelete(USER_A, t2.id, cutoff),
