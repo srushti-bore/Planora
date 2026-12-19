@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAgentContext } from '@/agent/context';
 import { AGENT_TOOL_NAMES, buildTaskTools } from '@/agent/tools';
 import { NotFoundError } from '@/lib/errors';
+import { confirmationRepository } from '@/repositories/confirmation.repository';
 import { taskService } from '@/services/task.service';
 import type { TaskDto } from '@/validation/task.schema';
 
@@ -138,25 +139,62 @@ describe('Phase 3 Task Tools & Boundaries (FR-AGENT-002/007, FR-TOOL-001–003, 
     expect(pendingRes).toEqual({ ok: true, data: [createdDto] });
   });
 
-  it('returns confirmation_required on deleteTask without calling taskService.delete', async () => {
-    const tools = buildTaskTools(TOOL_CTX);
+  it('creates a pending_actions confirmation on deleteTask without calling taskService.delete', async () => {
+    const tools = buildTaskTools({
+      ...TOOL_CTX,
+      conversationId: '33333333-3333-4333-8333-333333333333',
+    });
     const dto = makeTaskDto({ title: 'Sensitive task' });
     const getSpy = vi.spyOn(taskService, 'getById').mockResolvedValueOnce(dto);
     const deleteSpy = vi.spyOn(taskService, 'delete');
+    const createdAt = TOOL_CTX.now;
+    const expiresAt = new Date(createdAt.getTime() + 600_000);
+    const createConfSpy = vi.spyOn(confirmationRepository, 'create').mockResolvedValueOnce({
+      id: '44444444-4444-4444-8444-444444444444',
+      userId: 'server-user-1',
+      conversationId: '33333333-3333-4333-8333-333333333333',
+      actionType: 'DELETE_TASK',
+      payload: {
+        taskId: dto.id,
+        title: 'Sensitive task',
+        recurrenceScope: 'occurrence',
+      },
+      status: 'PENDING',
+      createdAt,
+      expiresAt,
+      resolvedAt: null,
+    });
 
     const res = await tools.deleteTask.execute!({ id: dto.id }, EXEC_OPTIONS);
     expect(getSpy).toHaveBeenCalledWith('server-user-1', dto.id);
+    expect(createConfSpy).toHaveBeenCalledWith({
+      userId: 'server-user-1',
+      conversationId: '33333333-3333-4333-8333-333333333333',
+      actionType: 'DELETE_TASK',
+      payload: {
+        taskId: dto.id,
+        title: 'Sensitive task',
+        recurrenceScope: 'occurrence',
+      },
+      createdAt,
+      expiresAt,
+    });
     expect(deleteSpy).not.toHaveBeenCalled();
     expect(res).toEqual({
       ok: true,
       data: {
         status: 'confirmation_required',
+        confirmationId: '44444444-4444-4444-8444-444444444444',
         action: 'DELETE_TASK',
         taskId: dto.id,
         title: 'Sensitive task',
         recurrenceScope: 'occurrence',
+        expiresAt: expiresAt.toISOString(),
         deleted: false,
-        message: 'Confirmation required before deleting "Sensitive task". No task was deleted.',
+        message:
+          'Confirmation required before deleting "Sensitive task". Task has NOT been deleted yet.',
+        summary:
+          'Confirmation required before deleting "Sensitive task". Task has NOT been deleted yet.',
       },
     });
   });

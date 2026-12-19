@@ -50,6 +50,13 @@
       "when": 1797601945705,
       "tag": "0006_ambiguous_franklin_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797612600298,
+      "tag": "0007_red_vampiro",
+      "breakpoints": true
     }
   ]
 }

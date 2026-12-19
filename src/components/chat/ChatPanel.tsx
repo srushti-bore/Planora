@@ -13,13 +13,27 @@ import {
 } from 'react';
 import useSWR from 'swr';
 import { Button } from '@/components/ui/Button';
-import type {
-  BudgetWarningNotificationDto,
-  ModelFallbackNotificationDto,
-  PlanoraChatUIMessage,
+import { appendTranscriptToDraft } from '@/lib/voice/speech-recognition';
+import type { SpeechSynthesisLike, UtteranceFactory } from '@/lib/voice/speech-synthesis';
+import type { SpeechRecognitionConstructorLike, VoiceCapabilities } from '@/lib/voice/types';
+import { useSpeechPlayback } from '@/lib/voice/use-speech-playback';
+import { useVoicePreferences } from '@/lib/voice/voice-preferences';
+import {
+  extractMessageText,
+  type BudgetWarningNotificationDto,
+  type ModelFallbackNotificationDto,
+  type PlanoraChatUIMessage,
 } from '@/validation/chat.schema';
+import type { PendingActionDto } from '@/validation/confirmation.schema';
 import type { ConversationDto } from '@/validation/conversation.schema';
+import type { ToolCallLogDto } from '@/validation/trace.schema';
 import type { UsageHistoryResponseDto } from '@/validation/usage.schema';
+import {
+  buildConfirmationsUrl,
+  cancelPendingAction,
+  confirmPendingAction,
+  fetchConfirmations,
+} from './confirmation-client';
 import { ConversationSidebar } from './ConversationSidebar';
 import {
   ACTIVE_CONVERSATION_STORAGE_KEY,
@@ -33,11 +47,18 @@ import {
   toPlanoraChatUIMessages,
 } from './conversation-client';
 import { ToolCallCard } from './ToolCallCard';
+import { buildTracesUrl, fetchTraces } from './trace-client';
+import { TracePanel } from './TracePanel';
 import { USAGE_URL, fetchUsageHistory, parseChatClientError } from './usage-client';
+import { VoiceButton } from './VoiceButton';
 
 interface ChatPanelProps {
   onMutatingToolSuccess?: () => void | Promise<void>;
   className?: string;
+  voiceCapabilitiesOverride?: VoiceCapabilities;
+  recognitionConstructorOverride?: SpeechRecognitionConstructorLike | null;
+  synthesisOverride?: SpeechSynthesisLike | null;
+  utteranceFactory?: UtteranceFactory;
 }
 
 const STARTER_PROMPTS = [
@@ -61,19 +82,50 @@ function persistActiveConversationId(id: string | null) {
   }
 }
 
-export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelProps) {
+export function ChatPanel({
+  onMutatingToolSuccess,
+  className = '',
+  voiceCapabilitiesOverride,
+  recognitionConstructorOverride,
+  synthesisOverride,
+  utteranceFactory,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState('');
+  const draftRef = useRef('');
   const [fallbackNotice, setFallbackNotice] = useState<ModelFallbackNotificationDto | null>(null);
   const [streamBudgetWarning, setStreamBudgetWarning] =
     useState<BudgetWarningNotificationDto | null>(null);
 
+  const { preferences: voicePrefs, updatePreferences: updateVoicePrefs } = useVoicePreferences();
+  const voicePrefsRef = useRef(voicePrefs);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  useEffect(() => {
+    voicePrefsRef.current = voicePrefs;
+  }, [voicePrefs]);
+
+  const {
+    isSupported: ttsSupported,
+    synthesisState,
+    activeMessageId: speakingMessageId,
+    error: ttsError,
+    speakMessage,
+    stopSpeaking,
+    clearError: clearTtsError,
+  } = useSpeechPlayback({ synthesisOverride, utteranceFactory });
+
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [traceOpen, setTraceOpen] = useState(false);
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const hasInitializedRef = useRef(false);
   const seenMutatingToolCallIdsRef = useRef<Set<string>>(new Set());
+  const isSubmittingRef = useRef(false);
   const loadConversationRef = useRef<((id: string) => Promise<void>) | null>(null);
 
   const updateActiveConversation = useCallback((id: string | null) => {
@@ -86,6 +138,28 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
     USAGE_URL,
     fetchUsageHistory,
   );
+
+  const confirmationsUrl = buildConfirmationsUrl(activeConversationId);
+  const { data: pendingActions = [], mutate: mutateConfirmations } = useSWR<PendingActionDto[]>(
+    confirmationsUrl,
+    fetchConfirmations,
+  );
+
+  const confirmationsById = useMemo(() => {
+    const map = new Map<string, PendingActionDto>();
+    for (const action of pendingActions) {
+      map.set(action.id, action);
+    }
+    return map;
+  }, [pendingActions]);
+
+  const tracesUrl = traceOpen ? buildTracesUrl(activeConversationId) : null;
+  const {
+    data: traces = [],
+    isLoading: isTracesLoading,
+    error: tracesError,
+    mutate: mutateTraces,
+  } = useSWR<ToolCallLogDto[]>(tracesUrl, fetchTraces);
 
   const transport = useMemo(
     () =>
@@ -135,16 +209,32 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
       onFinish: ({ message }) => {
         void mutateUsage();
         void mutateConversations();
+        void mutateConfirmations();
+        if (traceOpen) {
+          void mutateTraces();
+        }
         if (
           onMutatingToolSuccess &&
           hasNewSuccessfulMutatingTool([message], seenMutatingToolCallIdsRef.current)
         ) {
           void onMutatingToolSuccess();
         }
+        if (voicePrefsRef.current.autoSpeak) {
+          const replyText = extractMessageText({
+            parts: message.parts as Array<Record<string, unknown>>,
+          });
+          if (replyText) {
+            speakMessage(message.id, replyText, voicePrefsRef.current.language);
+          }
+        }
       },
       onError: () => {
         void mutateUsage();
         void mutateConversations();
+        void mutateConfirmations();
+        if (traceOpen) {
+          void mutateTraces();
+        }
       },
     });
 
@@ -159,6 +249,7 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
 
   const loadConversation = useCallback(
     async (id: string) => {
+      stopSpeaking();
       setConversationError(null);
       setFallbackNotice(null);
       clearError();
@@ -179,7 +270,7 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
         setIsLoadingHistory(false);
       }
     },
-    [clearError, setMessages, updateActiveConversation],
+    [clearError, setMessages, stopSpeaking, updateActiveConversation],
   );
 
   useEffect(() => {
@@ -187,6 +278,7 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
   }, [loadConversation]);
 
   async function handleCreateConversation() {
+    stopSpeaking();
     setConversationError(null);
     setFallbackNotice(null);
     clearError();
@@ -231,6 +323,21 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
     }
   }
 
+  async function handleConfirmAction(id: string) {
+    const result = await confirmPendingAction(id);
+    void mutateConfirmations();
+    if (onMutatingToolSuccess) {
+      void onMutatingToolSuccess();
+    }
+    return result;
+  }
+
+  async function handleCancelAction(id: string) {
+    const result = await cancelPendingAction(id);
+    void mutateConfirmations();
+    return result;
+  }
+
   const parsedError = parseChatClientError(error);
   const isStreaming = status === 'submitted' || status === 'streaming';
   const summary = usageData?.summary;
@@ -240,39 +347,66 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
 
   async function submitPrompt(promptText: string) {
     const trimmed = promptText.trim();
-    if (!trimmed || isStreaming || isBudgetBlocked || isLoadingHistory) {
+    if (!trimmed || isSubmittingRef.current || isStreaming || isBudgetBlocked || isLoadingHistory) {
       return;
     }
-    setConversationError(null);
-    setFallbackNotice(null);
-    clearError();
 
-    let targetConversationId = activeConversationIdRef.current;
-    if (!targetConversationId) {
-      try {
-        const created = await createConversation();
-        if (created?.id) {
-          targetConversationId = created.id;
-          updateActiveConversation(created.id);
-          void mutateConversations();
+    isSubmittingRef.current = true;
+    try {
+      stopSpeaking();
+      setConversationError(null);
+      setFallbackNotice(null);
+      clearError();
+
+      let targetConversationId = activeConversationIdRef.current;
+      if (!targetConversationId) {
+        try {
+          const created = await createConversation();
+          if (created?.id) {
+            targetConversationId = created.id;
+            updateActiveConversation(created.id);
+            void mutateConversations();
+          }
+        } catch (err) {
+          setConversationError(
+            err instanceof Error ? err.message : 'Unable to create conversation.',
+          );
+          return;
         }
-      } catch (err) {
-        setConversationError(err instanceof Error ? err.message : 'Unable to create conversation.');
-        return;
       }
-    }
 
-    setDraft('');
-    if (targetConversationId) {
-      await sendMessage({ text: trimmed }, { body: { conversationId: targetConversationId } });
-    } else {
-      await sendMessage({ text: trimmed });
+      draftRef.current = '';
+      setDraft('');
+      if (targetConversationId) {
+        await sendMessage({ text: trimmed }, { body: { conversationId: targetConversationId } });
+      } else {
+        await sendMessage({ text: trimmed });
+      }
+    } finally {
+      isSubmittingRef.current = false;
     }
   }
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void submitPrompt(draft);
+  }
+
+  function handleVoiceTranscript(transcript: string) {
+    const nextDraft = appendTranscriptToDraft(draftRef.current, transcript);
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+
+    if (
+      voicePrefsRef.current.autoSend &&
+      nextDraft.trim() &&
+      !isSubmittingRef.current &&
+      !isStreaming &&
+      !isBudgetBlocked &&
+      !isLoadingHistory
+    ) {
+      void submitPrompt(nextDraft);
+    }
   }
 
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -324,15 +458,26 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={sidebarOpen}
-          onClick={() => setSidebarOpen((open) => !open)}
-        >
-          {sidebarOpen ? 'Hide history' : `History (${conversations.length})`}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen((open) => !open)}
+          >
+            {sidebarOpen ? 'Hide history' : `History (${conversations.length})`}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={traceOpen}
+            onClick={() => setTraceOpen((open) => !open)}
+          >
+            {traceOpen ? 'Hide trace' : 'Trace'}
+          </Button>
+        </div>
         <Button
           type="button"
           variant="secondary"
@@ -356,6 +501,18 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
           onRenameConversation={handleRenameConversation}
           onDeleteConversation={handleDeleteConversation}
           onClose={() => setSidebarOpen(false)}
+        />
+      ) : null}
+
+      {traceOpen ? (
+        <TracePanel
+          traces={traces}
+          isLoading={isTracesLoading}
+          errorMessage={tracesError instanceof Error ? tracesError.message : null}
+          usageSummary={summary}
+          usageRecords={usageData?.records}
+          onRefresh={() => void mutateTraces()}
+          onClose={() => setTraceOpen(false)}
         />
       ) : null}
 
@@ -457,6 +614,11 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
         ) : (
           messages.map((msg) => {
             const isUser = msg.role === 'user';
+            const readableReplyText = !isUser
+              ? extractMessageText({ parts: msg.parts as Array<Record<string, unknown>> })
+              : '';
+            const isSpeakingThisMessage =
+              !isUser && synthesisState === 'speaking' && speakingMessageId === msg.id;
             const hasVisiblePart = msg.parts.some(
               (part) => (part.type === 'text' && part.text.length > 0) || isToolUIPart(part),
             );
@@ -469,9 +631,32 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
                     : 'mr-auto w-full max-w-[96%] border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-color)]'
                 }`}
               >
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-color)]">
-                  {isUser ? 'You' : 'Planora AI'}
-                </p>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted-color)]">
+                    {isUser ? 'You' : 'Planora AI'}
+                  </p>
+                  {!isUser && ttsSupported && readableReplyText ? (
+                    <button
+                      type="button"
+                      aria-pressed={isSpeakingThisMessage}
+                      aria-label={
+                        isSpeakingThisMessage
+                          ? 'Stop speaking assistant reply'
+                          : 'Listen to assistant reply'
+                      }
+                      onClick={() => {
+                        if (isSpeakingThisMessage) {
+                          stopSpeaking();
+                        } else {
+                          speakMessage(msg.id, readableReplyText, voicePrefs.language);
+                        }
+                      }}
+                      className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border-color)] bg-[var(--card-alt-bg)] px-3 py-1 text-[11px] font-medium text-[var(--text-color)] transition hover:bg-[var(--page-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:min-h-[32px]"
+                    >
+                      {isSpeakingThisMessage ? 'Stop audio' : 'Listen'}
+                    </button>
+                  ) : null}
+                </div>
                 <div className="space-y-2">
                   {!hasVisiblePart && isStreaming ? (
                     <p className="text-xs text-[var(--muted-color)]">...</p>
@@ -491,7 +676,15 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
                         );
                       }
                       if (isToolUIPart(part)) {
-                        return <ToolCallCard key={part.toolCallId} part={part} />;
+                        return (
+                          <ToolCallCard
+                            key={part.toolCallId}
+                            part={part}
+                            confirmationsById={confirmationsById}
+                            onConfirmAction={handleConfirmAction}
+                            onCancelAction={handleCancelAction}
+                          />
+                        );
                       }
                       return null;
                     })
@@ -502,6 +695,23 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
           })
         )}
       </div>
+
+      {ttsError ? (
+        <div
+          role="alert"
+          data-testid="tts-error-banner"
+          className="mt-2 flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--overdue-border)] bg-[var(--overdue-bg)] px-2.5 py-1.5 text-xs text-[var(--overdue-fg)]"
+        >
+          <span>{ttsError.message}</span>
+          <button
+            type="button"
+            onClick={clearTtsError}
+            className="cursor-pointer text-[11px] font-medium underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       <form onSubmit={handleFormSubmit} className="mt-3 flex flex-col gap-2.5">
         <label htmlFor="workspace-chat-input" className="sr-only">
@@ -521,20 +731,46 @@ export function ChatPanel({ onMutatingToolSuccess, className = '' }: ChatPanelPr
           }
           className="w-full min-w-0 resize-y rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 py-2 text-sm text-[var(--text-color)] placeholder:text-[var(--muted-color)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-60"
         />
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {isStreaming ? (
-            <Button type="button" variant="secondary" size="sm" onClick={() => void stop()}>
-              Stop
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <VoiceButton
+              language={voicePrefs.language}
+              listeningMode={voicePrefs.listeningMode}
+              disabled={isStreaming || isBudgetBlocked || isLoadingHistory}
+              disabledReason={
+                isBudgetBlocked ? 'Monthly ₹25 AI budget reached — use Classic Tasks' : undefined
+              }
+              capabilitiesOverride={voiceCapabilitiesOverride}
+              recognitionConstructorOverride={recognitionConstructorOverride}
+              onBeforeStartListening={stopSpeaking}
+              onFinalTranscript={handleVoiceTranscript}
+              onLanguageChange={(nextLanguage) => updateVoicePrefs({ language: nextLanguage })}
+            />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {isStreaming ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  stopSpeaking();
+                  void stop();
+                }}
+              >
+                Stop
+              </Button>
+            ) : null}
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              className="min-h-[44px] sm:min-h-[36px]"
+              disabled={!draft.trim() || isStreaming || isBudgetBlocked || isLoadingHistory}
+            >
+              {isStreaming ? 'Sending...' : 'Send'}
             </Button>
-          ) : null}
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={!draft.trim() || isStreaming || isBudgetBlocked || isLoadingHistory}
-          >
-            {isStreaming ? 'Sending...' : 'Send'}
-          </Button>
+          </div>
         </div>
       </form>
     </section>

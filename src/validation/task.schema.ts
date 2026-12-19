@@ -51,6 +51,7 @@ export const createTaskSchema = z
     tagIds: taskTagIdsSchema.optional(),
     recurrence: recurrenceRuleInputSchema.nullable().optional(),
   })
+  .strict()
   .superRefine((data, ctx) => {
     if (data.recurrence && !data.dueDate) {
       ctx.addIssue({
@@ -127,6 +128,7 @@ function validateUpdateTaskFields(
 
 export const updateTaskSchema = z
   .object(updateTaskFieldShape)
+  .strict()
   .superRefine(validateUpdateTaskFields);
 
 export const updateTaskToolSchema = z
@@ -134,6 +136,7 @@ export const updateTaskToolSchema = z
     id: taskIdSchema,
     ...updateTaskFieldShape,
   })
+  .strict()
   .superRefine(validateUpdateTaskFields);
 
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
@@ -152,6 +155,7 @@ export const listTasksQuerySchema = z
     sortOrder: taskSortOrderSchema.default('desc'),
     limit: z.coerce.number().int().min(1).max(1000).optional(),
   })
+  .strict()
   .superRefine((data, ctx) => {
     if (data.calendar === 'true') {
       if (!data.dueAfter || !data.dueBefore) {

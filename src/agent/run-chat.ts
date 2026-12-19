@@ -30,16 +30,19 @@ import {
   resolveModelRoleConfig,
   sanitizeProviderErrorMessage,
 } from '@/agent/provider';
+import { createToolTraceCollector } from '@/agent/tool-tracing';
 import { buildTaskTools, MUTATING_AGENT_TOOL_NAMES, type TaskToolSet } from '@/agent/tools';
 import { getEnv, type AppEnv } from '@/lib/env';
 import { ModelUnavailableError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { conversationService } from '@/services/conversation.service';
+import { toolCallLogService } from '@/services/tool-call-log.service';
 import { usageService, type ReportedTokenUsage } from '@/services/usage.service';
 import {
   applyChatHistoryWindow,
   clampMaxOutputTokens,
   extractLatestUserPromptText,
+  extractMessageText,
   type ChatIncomingMessage,
   type ChatRequestInput,
 } from '@/validation/chat.schema';
@@ -148,8 +151,19 @@ export async function runChat(params: RunChatParams): Promise<Response> {
   }
 
   const latestUserMessage = params.input.messages[params.input.messages.length - 1]!;
+  const trailingPersisted =
+    persistedHistoryMessages && persistedHistoryMessages.length > 0
+      ? persistedHistoryMessages[persistedHistoryMessages.length - 1]
+      : undefined;
+  const isDuplicateTrailingUserTurn =
+    Boolean(trailingPersisted) &&
+    trailingPersisted!.role === 'user' &&
+    extractMessageText(trailingPersisted!) === extractMessageText(latestUserMessage);
+
   const rawMessagesForWindow: ChatIncomingMessage[] = persistedHistoryMessages
-    ? [...persistedHistoryMessages, latestUserMessage]
+    ? isDuplicateTrailingUserTurn
+      ? [...persistedHistoryMessages]
+      : [...persistedHistoryMessages, latestUserMessage]
     : params.input.messages;
   const windowedMessages = applyChatHistoryWindow(rawMessagesForWindow, env.MAX_HISTORY_MESSAGES);
   const promptText = extractLatestUserPromptText(windowedMessages);
@@ -235,7 +249,9 @@ export async function runChat(params: RunChatParams): Promise<Response> {
     now,
     timeZone: env.APP_TIMEZONE,
   });
-  const tools = buildTaskTools(context);
+  const baseTools = buildTaskTools(context);
+  const traceCollector = createToolTraceCollector(baseTools);
+  const tools = traceCollector.tools;
   const systemPrompt = buildAgentSystemPrompt({
     now: context.now,
     timeZone: context.timeZone,
@@ -247,6 +263,7 @@ export async function runChat(params: RunChatParams): Promise<Response> {
 
   let fallbackNotification: ModelFallbackNotification | null = null;
   let mutatingToolExecuted = false;
+  let stepCounter = 0;
   let primedExecution: Awaited<ReturnType<typeof executeWithModelFallback<PrimedStreamResult>>>;
 
   try {
@@ -269,6 +286,8 @@ export async function runChat(params: RunChatParams): Promise<Response> {
           maxRetries: 0,
           abortSignal: params.abortSignal,
           onStepFinish: (step) => {
+            stepCounter += 1;
+            traceCollector.recordStep(step, stepCounter);
             for (const call of step.toolCalls) {
               if (MUTATING_AGENT_TOOL_NAMES.has(call.toolName)) {
                 mutatingToolExecuted = true;
@@ -301,7 +320,7 @@ export async function runChat(params: RunChatParams): Promise<Response> {
     fallbackUsed,
   } = primedExecution;
 
-  if (conversationId) {
+  if (conversationId && !isDuplicateTrailingUserTurn) {
     const persistableUserParts = extractPersistableMessageParts(latestUserMessage.parts);
     await conversationService.appendMessage({
       userId: params.userId,
@@ -394,34 +413,72 @@ export async function runChat(params: RunChatParams): Promise<Response> {
       });
       return formatStreamErrorMessage(err);
     },
-    onEnd: async ({ responseMessage }) => {
-      if (!conversationId) {
-        return;
+    onEnd: async ({ responseMessage, isAborted: sdkAborted, outcome }) => {
+      const interruptedOrFailed =
+        sdkAborted ||
+        streamAborted ||
+        Boolean(params.abortSignal?.aborted) ||
+        streamErrored ||
+        outcome.status === 'failed';
+
+      let savedMessageId: string | null = null;
+      if (conversationId) {
+        const rawParts = Array.isArray(responseMessage?.parts)
+          ? (responseMessage.parts as unknown as Array<Record<string, unknown>>)
+          : [];
+        const allPersistable = extractPersistableMessageParts(rawParts);
+        // FIND-5-01 fix: never save incomplete interrupted prose as a normal assistant turn; preserve completed tool results only
+        const partsToPersist = interruptedOrFailed
+          ? allPersistable.filter(
+              (part) =>
+                typeof part.type === 'string' &&
+                (part.type === 'dynamic-tool' || part.type.startsWith('tool-')) &&
+                part.state === 'output-available',
+            )
+          : allPersistable;
+
+        if (partsToPersist.length > 0) {
+          try {
+            const saved = await conversationService.appendMessage({
+              userId: params.userId,
+              conversationId,
+              role: 'assistant',
+              parts: partsToPersist,
+              createdAt: new Date(),
+            });
+            savedMessageId = saved.message.id;
+          } catch (persistErr) {
+            logger.error('conversation_assistant_persist_failed', {
+              requestId: params.requestId,
+              conversationId,
+              error:
+                persistErr instanceof Error
+                  ? sanitizeProviderErrorMessage(persistErr.message)
+                  : 'unknown_error',
+            });
+          }
+        }
       }
-      const rawParts = Array.isArray(responseMessage?.parts)
-        ? (responseMessage.parts as unknown as Array<Record<string, unknown>>)
-        : [];
-      const persistableParts = extractPersistableMessageParts(rawParts);
-      if (persistableParts.length === 0) {
-        return;
-      }
-      try {
-        await conversationService.appendMessage({
-          userId: params.userId,
-          conversationId,
-          role: 'assistant',
-          parts: persistableParts,
-          createdAt: new Date(),
-        });
-      } catch (persistErr) {
-        logger.error('conversation_assistant_persist_failed', {
-          requestId: params.requestId,
-          conversationId,
-          error:
-            persistErr instanceof Error
-              ? sanitizeProviderErrorMessage(persistErr.message)
-              : 'unknown_error',
-        });
+
+      const traceEntries = traceCollector.getEntries({
+        userId: params.userId,
+        conversationId,
+        messageId: savedMessageId,
+        requestId: params.requestId,
+      });
+      if (traceEntries.length > 0) {
+        try {
+          await toolCallLogService.recordBatch(traceEntries);
+        } catch (traceErr) {
+          logger.warn('chat_tool_call_log_persist_failed', {
+            requestId: params.requestId,
+            conversationId,
+            error:
+              traceErr instanceof Error
+                ? sanitizeProviderErrorMessage(traceErr.message)
+                : 'unknown_error',
+          });
+        }
       }
     },
     execute: async ({ writer }) => {
@@ -436,9 +493,28 @@ export async function runChat(params: RunChatParams): Promise<Response> {
       writer.merge(converted);
 
       let reportedUsage: ReportedTokenUsage | undefined;
+      let stepsUsed = stepCounter;
       try {
-        const rawUsage = await (streamResult.totalUsage ?? streamResult.usage);
+        const [rawUsage, steps] = await Promise.all([
+          streamResult.totalUsage ?? streamResult.usage,
+          streamResult.steps,
+        ]);
         reportedUsage = toReportedUsage(rawUsage);
+        if (Array.isArray(steps) && steps.length > 0) {
+          stepsUsed = steps.length;
+          const lastStep = steps[steps.length - 1];
+          const hitStepLimit =
+            steps.length >= maxSteps &&
+            Boolean(lastStep && lastStep.toolCalls.length > 0 && !accumulatedText.trim());
+          if (hitStepLimit && !streamAborted && !streamErrored) {
+            const limitText = `I stopped after reaching the limit of ${maxSteps} steps; please review the completed tool steps above or continue with a follow-up.`;
+            accumulatedText = limitText;
+            const limitId = `step-limit-${params.requestId}`;
+            writer.write({ type: 'text-start', id: limitId });
+            writer.write({ type: 'text-delta', id: limitId, delta: limitText });
+            writer.write({ type: 'text-end', id: limitId });
+          }
+        }
       } catch {
         // Usage unavailable on aborted/failed stream -> finalizeSafely applies ESTIMATED_FALLBACK
       }
@@ -458,6 +534,18 @@ export async function runChat(params: RunChatParams): Promise<Response> {
         reportedUsage,
         fallbackInputText: promptText,
         fallbackOutputText: accumulatedText,
+      });
+
+      logger.info('ai_chat_run_completed', {
+        requestId: params.requestId,
+        conversationId: conversationId ?? null,
+        modelId: modelUsed,
+        modelRole: roleUsed,
+        status: terminalStatus,
+        stepsUsed,
+        maxSteps,
+        toolCallsLogged: stepCounter,
+        totalTokens: reportedUsage?.totalTokens ?? null,
       });
 
       if (finalized && finalized.summary.status === 'WARNING') {

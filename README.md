@@ -105,7 +105,16 @@ Fill this in at the end of Phase 0 with the installed versions.
 
 - **`/api/health` says database down:** check that PostgreSQL is running and `DATABASE_URL` is correct.
 - **Chat says the model is unavailable:** check `AI_PROVIDER`, `AI_MODEL` and the matching API key.
-- **Voice button missing:** use Chrome or Edge; other browsers may not support speech recognition.
+- **Voice button missing or disabled:** use Chrome or Edge over `https://` or `http://localhost` with microphone permission granted; other browsers degrade cleanly to text chat.
+
+## Phase 7 Notes (Voice Assistant & Manual Hinglish Testing)
+
+- **Browser Compatibility (`FR-VOICE`):** Speech-to-Text (`SpeechRecognition` / `webkitSpeechRecognition`) and Text-to-Speech (`window.speechSynthesis`) run 100% client-side in Chrome and Edge at zero API cost (`D-041` stays fail-closed for AI generation).
+- **Safe Defaults (`D-034`–`D-036`):** Microphone access starts only after explicit user interaction (**Speak** in Push-to-Talk or **Listen** in Continuous Listening mode). `autoSend` and `autoSpeak` both default to `false` so spoken transcripts appear in `#workspace-chat-input` for manual inspection/editing first, and destructive requests (`deleteTask`) still require clicking **Confirm delete** on `ConfirmationCard`.
+- **Manual Hinglish & Hindi Accuracy Notes (`PHASES.md` §203):**
+  - Default **`en-IN`** (`English (India) / Hinglish`) works best when mixing English verbs and Romanized Hindi words (`"Kal shaam 6 baje milk lana add karo"`), though browser speech engines occasionally split proper nouns or numeric times—always review `#workspace-chat-input` before sending when `autoSend` is OFF.
+  - **`hi-IN`** (`Hindi`) produces Devanagari output (`"आज के बचे हुए काम दिखाओ"`) and suits predominantly Hindi sentences; OS voice packs vary (`en-IN` / `hi-IN`), and playback automatically falls back to the closest available browser voice (`D-037`).
+  - Manual real-microphone hardware tests in noisy environments and live Gemini voice-to-agent round-trips remain environment-dependent until `D-041` is resolved separately.
 
 ## Using this repo with an AI coding agent
 

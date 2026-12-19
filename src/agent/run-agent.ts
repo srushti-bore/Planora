@@ -15,10 +15,12 @@ import {
   sanitizeProviderErrorMessage,
 } from '@/agent/provider';
 import type { ToolResult } from '@/agent/result';
+import { createToolTraceCollector } from '@/agent/tool-tracing';
 import { MUTATING_AGENT_TOOL_NAMES, buildTaskTools, type TaskToolSet } from '@/agent/tools';
 import { getEnv, type AppEnv } from '@/lib/env';
 import { ModelUnavailableError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { toolCallLogService } from '@/services/tool-call-log.service';
 import { usageService, type ReportedTokenUsage } from '@/services/usage.service';
 import { clampMaxOutputTokens } from '@/validation/chat.schema';
 
@@ -204,7 +206,9 @@ export async function runAgent(params: RunAgentParams): Promise<RunAgentResult> 
     throw err;
   }
 
-  const tools = buildTaskTools(context);
+  const baseTools = buildTaskTools(context);
+  const traceCollector = createToolTraceCollector(baseTools);
+  const tools = traceCollector.tools;
   const systemPrompt = buildAgentSystemPrompt({
     now: context.now,
     timeZone: context.timeZone,
@@ -212,6 +216,7 @@ export async function runAgent(params: RunAgentParams): Promise<RunAgentResult> 
 
   let fallbackNotification: ModelFallbackNotification | null = null;
   let mutatingToolExecuted = false;
+  let stepCounter = 0;
 
   try {
     const execution = await executeWithModelFallback({
@@ -235,6 +240,8 @@ export async function runAgent(params: RunAgentParams): Promise<RunAgentResult> 
           maxRetries: 0,
           abortSignal: params.abortSignal,
           onStepFinish: (step) => {
+            stepCounter += 1;
+            traceCollector.recordStep(step, stepCounter);
             for (const call of step.toolCalls) {
               if (MUTATING_AGENT_TOOL_NAMES.has(call.toolName)) {
                 mutatingToolExecuted = true;
@@ -251,7 +258,11 @@ export async function runAgent(params: RunAgentParams): Promise<RunAgentResult> 
     const lastStep = execution.result.steps[execution.result.steps.length - 1];
     const stepLimitReached =
       execution.result.steps.length >= maxSteps &&
-      Boolean(lastStep && lastStep.toolCalls.length > 0 && !lastStep.text.trim());
+      Boolean(
+        lastStep &&
+        lastStep.toolCalls.length > 0 &&
+        (lastStep.finishReason === 'tool-calls' || !lastStep.text.trim()),
+      );
 
     const finalText = stepLimitReached
       ? `I stopped after reaching the step limit of ${maxSteps} steps; please review the completed tool steps above or continue with a follow-up instruction.`
@@ -277,6 +288,27 @@ export async function runAgent(params: RunAgentParams): Promise<RunAgentResult> 
       fallbackInputText: promptText,
       fallbackOutputText: finalText,
     });
+
+    if (shouldTrackUsage) {
+      const logEntries = traceCollector.getEntries({
+        userId: context.userId,
+        conversationId: context.conversationId,
+        requestId: params.requestId,
+      });
+      if (logEntries.length > 0) {
+        try {
+          await toolCallLogService.recordBatch(logEntries);
+        } catch (traceErr) {
+          logger.warn('agent_tool_call_log_persist_failed', {
+            requestId: params.requestId,
+            error:
+              traceErr instanceof Error
+                ? sanitizeProviderErrorMessage(traceErr.message)
+                : 'unknown_error',
+          });
+        }
+      }
+    }
 
     return {
       text: finalText,

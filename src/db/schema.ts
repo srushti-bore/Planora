@@ -34,6 +34,13 @@ export const usageStatusEnum = pgEnum('usage_status', [
 ]);
 export const usageSourceEnum = pgEnum('usage_source', ['PROVIDER_REPORTED', 'ESTIMATED_FALLBACK']);
 export const conversationRoleEnum = pgEnum('conversation_role', ['user', 'assistant']);
+export const pendingActionStatusEnum = pgEnum('pending_action_status', [
+  'PENDING',
+  'CONFIRMED',
+  'CANCELLED',
+  'EXPIRED',
+]);
+export const toolCallStatusEnum = pgEnum('tool_call_status', ['success', 'error']);
 
 export const projects = pgTable(
   'projects',
@@ -224,6 +231,53 @@ export const messages = pgTable(
   (table) => [index('messages_conversation_created_idx').on(table.conversationId, table.createdAt)],
 );
 
+export const pendingActions = pgTable(
+  'pending_actions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull().default('local-user'),
+    conversationId: uuid('conversation_id').references(() => conversations.id, {
+      onDelete: 'set null',
+    }),
+    actionType: varchar('action_type', { length: 64 }).notNull(),
+    payload: jsonb('payload')
+      .$type<{ taskId: string; title: string; recurrenceScope?: 'occurrence' | 'series' }>()
+      .notNull(),
+    status: pendingActionStatusEnum('status').notNull().default('PENDING'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('pending_actions_user_status_idx').on(table.userId, table.status, table.createdAt),
+    index('pending_actions_conv_idx').on(table.conversationId, table.createdAt),
+  ],
+);
+
+export const toolCallLogs = pgTable(
+  'tool_call_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull().default('local-user'),
+    conversationId: uuid('conversation_id').references(() => conversations.id, {
+      onDelete: 'set null',
+    }),
+    messageId: uuid('message_id'),
+    requestId: varchar('request_id', { length: 64 }).notNull(),
+    stepIndex: integer('step_index').notNull(),
+    toolName: varchar('tool_name', { length: 64 }).notNull(),
+    arguments: jsonb('arguments').$type<Record<string, unknown>>().notNull(),
+    result: jsonb('result').$type<Record<string, unknown>>().notNull(),
+    status: toolCallStatusEnum('status').notNull(),
+    durationMs: integer('duration_ms').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('tool_call_logs_user_created_idx').on(table.userId, table.createdAt.desc()),
+    index('tool_call_logs_conv_idx').on(table.conversationId, table.createdAt),
+  ],
+);
+
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type TagRow = typeof tags.$inferSelect;
@@ -242,3 +296,9 @@ export type NewConversationRow = typeof conversations.$inferInsert;
 export type MessageRow = typeof messages.$inferSelect;
 export type NewMessageRow = typeof messages.$inferInsert;
 export type ConversationRole = MessageRow['role'];
+export type PendingActionRow = typeof pendingActions.$inferSelect;
+export type NewPendingActionRow = typeof pendingActions.$inferInsert;
+export type PendingActionStatus = PendingActionRow['status'];
+export type ToolCallLogRow = typeof toolCallLogs.$inferSelect;
+export type NewToolCallLogRow = typeof toolCallLogs.$inferInsert;
+export type ToolCallLogStatus = ToolCallLogRow['status'];

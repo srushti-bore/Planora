@@ -37,6 +37,11 @@ export const MUTATING_TASK_TOOL_NAMES: ReadonlySet<string> = new Set([
 export interface ParsedToolEnvelope {
   ok: boolean;
   confirmationRequired: boolean;
+  confirmationId?: string;
+  taskId?: string;
+  title?: string;
+  recurrenceScope?: string;
+  expiresAt?: string;
   data?: Record<string, unknown>;
   errorCode?: string;
   errorMessage?: string;
@@ -59,6 +64,11 @@ export function parseToolOutputEnvelope(output: unknown): ParsedToolEnvelope | n
     return {
       ok: true,
       confirmationRequired,
+      confirmationId: typeof data?.confirmationId === 'string' ? data.confirmationId : undefined,
+      taskId: typeof data?.taskId === 'string' ? data.taskId : undefined,
+      title: typeof data?.title === 'string' ? data.title : undefined,
+      recurrenceScope: typeof data?.recurrenceScope === 'string' ? data.recurrenceScope : undefined,
+      expiresAt: typeof data?.expiresAt === 'string' ? data.expiresAt : undefined,
       data,
     };
   }

@@ -47,7 +47,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'agent',
-          include: ['tests/agent/**/*.test.ts'],
+          include: ['tests/agent/**/*.test.ts', 'tests/evals/**/*.test.ts'],
           environment: 'node',
         },
       },

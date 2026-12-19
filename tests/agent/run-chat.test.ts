@@ -841,4 +841,114 @@ describe('WP-2G Chat Backend Integration (mocked unit/agent suite)', () => {
     expect(backupCalls).toBe(0);
     expect(streamOutput).toContain('tool-output-available');
   });
+
+  it('streams a user-friendly step-limit notice when MAX_AGENT_STEPS is reached without final text (DEF-3-01)', async () => {
+    vi.spyOn(usageService, 'reserveBudgetForChat').mockResolvedValueOnce({
+      reservationId: 'res-step-limit',
+      reservedCostInr: 0.05,
+      summaryAtReserve: {
+        timeZone: 'Asia/Kolkata',
+        monthKey: '2026-12',
+        resetsAt: '2026-12-31T18:30:00.000Z',
+        budgetInr: 25,
+        warningThresholdInr: 20,
+        warningThresholdPct: 80,
+        spentInr: 0.1,
+        remainingInr: 24.9,
+        percentUsed: 0.4,
+        status: 'OK',
+        disclaimer: 'Est',
+      },
+    });
+    vi.spyOn(usageService, 'finalizeUsageReservation').mockResolvedValueOnce({
+      record: {
+        id: 'rec-step-limit',
+        userId: 'local-user',
+        requestId: 'req-step-limit',
+        modelId: 'gemini-free-fast',
+        modelRole: 'FAST',
+        status: 'COMPLETED',
+        inputTokens: 20,
+        outputTokens: 10,
+        totalTokens: 30,
+        usageSource: 'PROVIDER_REPORTED',
+        estimatedCostInr: '0.010000',
+        fallbackUsed: false,
+        createdAt: '2026-12-18T10:00:00.000Z',
+      },
+      summary: {
+        timeZone: 'Asia/Kolkata',
+        monthKey: '2026-12',
+        resetsAt: '2026-12-31T18:30:00.000Z',
+        budgetInr: 25,
+        warningThresholdInr: 20,
+        warningThresholdPct: 80,
+        spentInr: 0.11,
+        remainingInr: 24.89,
+        percentUsed: 0.44,
+        status: 'OK',
+        disclaimer: 'Est',
+      },
+    });
+
+    vi.spyOn(taskService, 'getPending').mockResolvedValue([]);
+
+    let stepCalls = 0;
+    const loopModel = new MockLanguageModelV4({
+      provider: 'google.generative-ai',
+      modelId: 'gemini-free-fast',
+      doStream: async () => {
+        stepCalls += 1;
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'stream-start', warnings: [] });
+              controller.enqueue({
+                type: 'tool-call',
+                toolCallId: `loop-${stepCalls}`,
+                toolName: 'getPendingTasks',
+                input: JSON.stringify({}),
+              });
+              controller.enqueue({
+                type: 'finish',
+                finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+                usage: {
+                  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+                  outputTokens: { total: 5, text: 5, reasoning: 0 },
+                },
+              });
+              controller.close();
+            },
+          }),
+        };
+      },
+    });
+
+    const env = makeEnv({
+      AI_MODEL_FAST: 'gemini-free-fast',
+      GEMINI_API_KEY: 'AIzaSyFakeStepLimitKey123',
+      MAX_AGENT_STEPS: '2',
+    });
+    const registry = createModelRegistry({
+      env,
+      verifiedModels: ['gemini-free-fast'],
+      providerOverride: new MockProviderV4({
+        languageModels: { 'gemini-free-fast': loopModel },
+      }),
+    });
+
+    const res = await runChat({
+      input: chatRequestSchema.parse({
+        messages: [{ id: 'u-step', role: 'user', parts: [{ type: 'text', text: 'Loop check' }] }],
+      }),
+      userId: 'local-user',
+      requestId: 'req-step-limit',
+      envOverride: env,
+      registryOverride: registry,
+    });
+
+    const output = await res.text();
+    expect(stepCalls).toBe(2);
+    expect(output).toContain('I stopped after reaching the limit of 2 steps');
+  });
 });

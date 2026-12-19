@@ -504,6 +504,54 @@ Deletes a conversation owned by the current user and cascades deletion to all ch
 
 ---
 
+## Confirmations & Execution Traces (Phase 6 — `FR-SAFE-001`–`006`, `FR-TOOL-004`, `FR-CHAT-004`, `NFR-OBS-001`)
+
+All Phase 6 confirmation and trace endpoints enforce `userId = getCurrentUserId()` ownership in PostgreSQL queries and return `404 NOT_FOUND` for missing or cross-user IDs.
+
+### `GET /api/confirmations`
+
+Lists `pending_actions` rows owned by the current user ordered by `createdAt DESC, id DESC`.
+
+- **Query Parameters (optional):**
+  - `conversationId` (UUID): filter actions linked to a specific conversation.
+  - `limit`: Integer `1..100` (default `25`).
+- **Response (`200 OK`):** `{ "actions": PendingActionDto[] }`
+- **Errors:** `400 VALIDATION_ERROR`
+
+### `POST /api/confirmations/:id/confirm`
+
+Atomically claims a single `PENDING` confirmation (`SELECT ... FOR UPDATE`), verifies expiry (`expiresAt > now`) and user ownership, transitions status to `CONFIRMED`, and executes the underlying task deletion (`taskService.delete`).
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `200 OK`: `{ "action": PendingActionDto, "deletedTaskId": string }`
+  - `400 VALIDATION_ERROR`: invalid UUID
+  - `404 NOT_FOUND`: missing or owned by another user
+  - `409 CONFLICT`: confirmation already resolved (`CONFIRMED` / `CANCELLED`) or expired (`EXPIRED`, persisted atomically on resolution attempt)
+
+### `POST /api/confirmations/:id/cancel`
+
+Atomically claims a `PENDING` confirmation owned by the current user and transitions status to `CANCELLED` without deleting the task.
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `200 OK`: `{ "action": PendingActionDto }`
+  - `400 VALIDATION_ERROR`
+  - `404 NOT_FOUND`
+  - `409 CONFLICT`: confirmation already resolved or expired
+
+### `GET /api/traces`
+
+Lists structured `tool_call_logs` rows (`stepIndex`, `toolName`, `arguments`, `result`, `status`, `durationMs`, `createdAt`) owned by the current user.
+
+- **Query Parameters (optional):**
+  - `conversationId` (UUID)
+  - `limit`: Integer `1..200` (default `50`).
+- **Response (`200 OK`):** `{ "traces": ToolCallLogDto[] }`
+- **Errors:** `400 VALIDATION_ERROR`
+
+---
+
 ## Trash (`WP-1B-02` / `FR-EXT-005`)
 
 > Note: Bulk `"Empty Trash"` (`DELETE /api/trash`) is intentionally excluded in Phase 1B (`D-048`, `FR-SAFE-001`) and deferred until Phase 6 confirmation infrastructure is built.
@@ -896,3 +944,51 @@ Deletes a conversation owned by the current user and cascades deletion to all ch
 
 - **Response (`204 No Content`)**
 - **Errors:** `400 VALIDATION_ERROR`, `404 NOT_FOUND`
+
+---
+
+## Confirmations & Execution Traces (Phase 6 — `FR-SAFE-001`–`006`, `FR-TOOL-004`, `FR-CHAT-004`, `NFR-OBS-001`)
+
+All Phase 6 confirmation and trace endpoints enforce `userId = getCurrentUserId()` ownership in PostgreSQL queries and return `404 NOT_FOUND` for missing or cross-user IDs.
+
+### `GET /api/confirmations`
+
+Lists `pending_actions` rows owned by the current user ordered by `createdAt DESC, id DESC`.
+
+- **Query Parameters (optional):**
+  - `conversationId` (UUID): filter actions linked to a specific conversation.
+  - `limit`: Integer `1..100` (default `25`).
+- **Response (`200 OK`):** `{ "actions": PendingActionDto[] }`
+- **Errors:** `400 VALIDATION_ERROR`
+
+### `POST /api/confirmations/:id/confirm`
+
+Atomically claims a single `PENDING` confirmation (`SELECT ... FOR UPDATE`), verifies expiry (`expiresAt > now`) and user ownership, transitions status to `CONFIRMED`, and executes the underlying task deletion (`taskService.delete`).
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `200 OK`: `{ "action": PendingActionDto, "deletedTaskId": string }`
+  - `400 VALIDATION_ERROR`: invalid UUID
+  - `404 NOT_FOUND`: missing or owned by another user
+  - `409 CONFLICT`: confirmation already resolved (`CONFIRMED` / `CANCELLED`) or expired (`EXPIRED`, persisted atomically on resolution attempt)
+
+### `POST /api/confirmations/:id/cancel`
+
+Atomically claims a `PENDING` confirmation owned by the current user and transitions status to `CANCELLED` without deleting the task.
+
+- **Path Parameter:** `id` (UUID)
+- **Responses:**
+  - `200 OK`: `{ "action": PendingActionDto }`
+  - `400 VALIDATION_ERROR`
+  - `404 NOT_FOUND`
+  - `409 CONFLICT`: confirmation already resolved or expired
+
+### `GET /api/traces`
+
+Lists structured `tool_call_logs` rows (`stepIndex`, `toolName`, `arguments`, `result`, `status`, `durationMs`, `createdAt`) owned by the current user.
+
+- **Query Parameters (optional):**
+  - `conversationId` (UUID)
+  - `limit`: Integer `1..200` (default `50`).
+- **Response (`200 OK`):** `{ "traces": ToolCallLogDto[] }`
+- **Errors:** `400 VALIDATION_ERROR`

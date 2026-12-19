@@ -2,11 +2,20 @@
 
 import { getToolName, isToolUIPart, type DynamicToolUIPart, type ToolUIPart } from 'ai';
 import { parseToolOutputEnvelope } from '@/validation/chat.schema';
+import type {
+  CancelActionResponseDto,
+  ConfirmActionResponseDto,
+  PendingActionDto,
+} from '@/validation/confirmation.schema';
+import { ConfirmationCard } from './ConfirmationCard';
 
 export type ChatToolPart = ToolUIPart | DynamicToolUIPart;
 
 interface ToolCallCardProps {
   part: ChatToolPart;
+  confirmationsById?: ReadonlyMap<string, PendingActionDto>;
+  onConfirmAction?: (id: string) => Promise<ConfirmActionResponseDto>;
+  onCancelAction?: (id: string) => Promise<CancelActionResponseDto>;
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -74,7 +83,12 @@ function safeFormatJson(value: unknown): string {
   }
 }
 
-export function ToolCallCard({ part }: ToolCallCardProps) {
+export function ToolCallCard({
+  part,
+  confirmationsById,
+  onConfirmAction,
+  onCancelAction,
+}: ToolCallCardProps) {
   if (!isToolUIPart(part)) {
     return null;
   }
@@ -86,6 +100,9 @@ export function ToolCallCard({ part }: ToolCallCardProps) {
   const parsedOutput =
     part.state === 'output-available' ? parseToolOutputEnvelope(part.output) : null;
   const isConfirmationRequired = Boolean(parsedOutput?.confirmationRequired);
+  const persistedConfirmation = parsedOutput?.confirmationId
+    ? confirmationsById?.get(parsedOutput.confirmationId)
+    : undefined;
   const isFailed = hasStreamError || (parsedOutput !== null && !parsedOutput.ok);
 
   let badgeLabel = 'Done';
@@ -96,9 +113,22 @@ export function ToolCallCard({ part }: ToolCallCardProps) {
     badgeLabel = 'Running...';
     badgeClassName = 'bg-[var(--org-sky-bg)] text-[var(--org-sky-fg)] border-[var(--border-color)]';
   } else if (isConfirmationRequired) {
-    badgeLabel = 'Confirmation required';
-    badgeClassName =
-      'bg-[var(--priority-medium-bg)] text-[var(--priority-medium-fg)] border-[var(--border-color)]';
+    if (persistedConfirmation?.status === 'CONFIRMED') {
+      badgeLabel = 'Confirmed';
+      badgeClassName =
+        'bg-[var(--priority-low-bg)] text-[var(--priority-low-fg)] border-[var(--border-color)]';
+    } else if (persistedConfirmation?.status === 'CANCELLED') {
+      badgeLabel = 'Cancelled';
+      badgeClassName = 'bg-[var(--card-bg)] text-[var(--muted-color)] border-[var(--border-color)]';
+    } else if (persistedConfirmation?.status === 'EXPIRED') {
+      badgeLabel = 'Expired';
+      badgeClassName =
+        'bg-[var(--overdue-bg)] text-[var(--overdue-fg)] border-[var(--overdue-border)]';
+    } else {
+      badgeLabel = 'Confirmation required';
+      badgeClassName =
+        'bg-[var(--priority-medium-bg)] text-[var(--priority-medium-fg)] border-[var(--border-color)]';
+    }
   } else if (isFailed) {
     badgeLabel = 'Failed';
     badgeClassName =
@@ -135,6 +165,21 @@ export function ToolCallCard({ part }: ToolCallCardProps) {
         <p className="mt-1.5 break-words text-xs leading-relaxed text-[var(--muted-color)]">
           {summary}
         </p>
+      ) : null}
+
+      {isConfirmationRequired &&
+      parsedOutput?.confirmationId &&
+      onConfirmAction &&
+      onCancelAction ? (
+        <ConfirmationCard
+          confirmationId={parsedOutput.confirmationId}
+          taskTitle={parsedOutput.title ?? 'task'}
+          recurrenceScope={parsedOutput.recurrenceScope}
+          expiresAt={parsedOutput.expiresAt}
+          persistedAction={persistedConfirmation}
+          onConfirm={onConfirmAction}
+          onCancel={onCancelAction}
+        />
       ) : null}
 
       <details className="mt-2">
