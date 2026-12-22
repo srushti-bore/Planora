@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { MockLanguageModelV4, MockProviderV4 } from 'ai/test';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModelRegistry } from '@/agent/model';
 import { runChat } from '@/agent/run-chat';
 import { POST as chatPostRoute } from '@/app/api/chat/route';
 import { closeDb, getDb } from '@/db/client';
 import { usageRecords } from '@/db/schema';
+import * as currentUser from '@/lib/current-user';
 import { LOCAL_USER_ID } from '@/lib/current-user';
 import { parseEnv } from '@/lib/env';
 import { usageRepository } from '@/repositories/usage.repository';
@@ -13,6 +14,8 @@ import { chatRequestSchema } from '@/validation/chat.schema';
 
 describe('WP-2G Chat Backend Integration against PostgreSQL (planora_test)', () => {
   beforeEach(async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(LOCAL_USER_ID);
     const db = getDb();
     await db.delete(usageRecords).where(eq(usageRecords.userId, LOCAL_USER_ID));
   });

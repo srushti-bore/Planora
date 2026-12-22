@@ -57,6 +57,13 @@
       "when": 1797612600298,
       "tag": "0007_red_vampiro",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797869584128,
+      "tag": "0008_sparkling_jackal",
+      "breakpoints": true
     }
   ]
 }

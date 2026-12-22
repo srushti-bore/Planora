@@ -28,15 +28,16 @@ All non-2xx API errors follow one uniform JSON format:
 }
 ```
 
-| Error Code          | HTTP Status | Meaning                                                                                                      |
-| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
-| `VALIDATION_ERROR`  | `400`       | Request body, path parameter, or query parameter failed Zod validation.                                      |
-| `NOT_FOUND`         | `404`       | Resource does not exist or belongs to a different user.                                                      |
-| `CONFLICT`          | `409`       | Invalid state transition.                                                                                    |
-| `RATE_LIMITED`      | `429`       | Upstream rate limit or reserved per-route rate limiting.                                                     |
-| `BUDGET_EXCEEDED`   | `429`       | Monthly ₹25 application-level AI estimated budget reached (`100%`, `D-019`); Classic Mode remains active.    |
-| `MODEL_UNAVAILABLE` | `503`       | AI provider failure, missing API key, or Free-Tier quota exhausted across eligible models (generic message). |
-| `INTERNAL`          | `500`       | Unexpected server error (generic message; details logged server-side only).                                  |
+| Error Code          | HTTP Status | Meaning                                                                                                                            |
+| ------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`  | `400`       | Request body, path parameter, or query parameter failed Zod validation.                                                            |
+| `UNAUTHORIZED`      | `401`       | Missing, expired, or revoked user session on protected routes (Phase 8 `WP-8B`; see [AUTH_ARCHITECTURE.md](AUTH_ARCHITECTURE.md)). |
+| `NOT_FOUND`         | `404`       | Resource does not exist or belongs to a different user.                                                                            |
+| `CONFLICT`          | `409`       | Invalid state transition.                                                                                                          |
+| `RATE_LIMITED`      | `429`       | Upstream rate limit or reserved per-route rate limiting.                                                                           |
+| `BUDGET_EXCEEDED`   | `429`       | Monthly ₹25 application-level AI estimated budget reached (`100%`, `D-019`); Classic Mode remains active.                          |
+| `MODEL_UNAVAILABLE` | `503`       | AI provider failure, missing API key, or Free-Tier quota exhausted across eligible models (generic message).                       |
+| `INTERNAL`          | `500`       | Unexpected server error (generic message; details logged server-side only).                                                        |
 
 ---
 

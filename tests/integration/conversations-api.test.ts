@@ -1,6 +1,6 @@
 import { MockLanguageModelV4, MockProviderV4 } from 'ai/test';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModelRegistry } from '@/agent/model';
 import { runChat } from '@/agent/run-chat';
 import { POST as chatPostRoute } from '@/app/api/chat/route';
@@ -15,6 +15,7 @@ import {
 } from '@/app/api/conversations/route';
 import { closeDb, getDb } from '@/db/client';
 import { conversations, messages, tasks, usageRecords } from '@/db/schema';
+import * as currentUser from '@/lib/current-user';
 import { LOCAL_USER_ID } from '@/lib/current-user';
 import { parseEnv } from '@/lib/env';
 import { NotFoundError } from '@/lib/errors';
@@ -38,6 +39,8 @@ describe('Phase 5 Conversations & Persistence Integration Tests (planora_test)',
   const OTHER_USER = 'other-tenant-user';
 
   beforeEach(async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(LOCAL_USER_ID);
     const db = getDb();
     await db.delete(conversations).where(eq(conversations.userId, LOCAL_USER_ID));
     await db.delete(conversations).where(eq(conversations.userId, OTHER_USER));

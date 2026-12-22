@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as getTasksRoute, POST as createTaskRoute } from '@/app/api/tasks/route';
 import { DELETE as deleteAllUsageRoute, GET as getUsageRoute } from '@/app/api/usage/route';
 import { DELETE as deleteUsageByIdRoute } from '@/app/api/usage/[id]/route';
 import { closeDb, getDb } from '@/db/client';
 import { tasks, usageRecords } from '@/db/schema';
+import * as currentUser from '@/lib/current-user';
 import { LOCAL_USER_ID } from '@/lib/current-user';
 import { BudgetExceededError } from '@/lib/errors';
 import { usageRepository } from '@/repositories/usage.repository';
@@ -12,6 +13,8 @@ import { usageService } from '@/services/usage.service';
 
 describe('WP-2E Cost, Budget & Usage REST API integration (planora_test)', () => {
   beforeEach(async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(LOCAL_USER_ID);
     const db = getDb();
     await db.delete(usageRecords).where(eq(usageRecords.userId, LOCAL_USER_ID));
     await db.delete(tasks).where(eq(tasks.userId, LOCAL_USER_ID));

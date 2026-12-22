@@ -36,7 +36,7 @@ async function mustCreateTask(
 describe('WP-1B-08 Calendar View REST API integration tests (FR-EXT-007, DEC-01, DEC-05)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const db = getDb();
     await db.delete(tasks).where(inArray(tasks.userId, [USER_A, USER_B]));
     await db.delete(recurrenceRules).where(inArray(recurrenceRules.userId, [USER_A, USER_B]));
@@ -98,11 +98,11 @@ describe('WP-1B-08 Calendar View REST API integration tests (FR-EXT-007, DEC-01,
     });
 
     // Foreign user task inside the exact same date window must stay invisible
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     await mustCreateTask('Foreign Dec Task', {
       dueDate: zonedLocalToUtcDate(2026, 12, 15, 10, 0, 'Asia/Kolkata').toISOString(),
     });
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
 
     const calUrl =
       `http://localhost:3000/api/tasks?calendar=true` +

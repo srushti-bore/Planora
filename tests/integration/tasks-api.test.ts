@@ -22,7 +22,7 @@ const OTHER_USER = 'api-other-user';
 describe('Tasks REST API integration tests (FR-TASK-001 to FR-TASK-010, NFR-PERF-001)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(TEST_USER);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(TEST_USER);
     const db = getDb();
     await db.delete(tasks).where(eq(tasks.userId, TEST_USER));
     await db.delete(tasks).where(eq(tasks.userId, OTHER_USER));
@@ -93,14 +93,14 @@ describe('Tasks REST API integration tests (FR-TASK-001 to FR-TASK-010, NFR-PERF
     expect(completeRes2.status).toBe(200);
 
     // Other user receives 404 (FR-TASK-010)
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(OTHER_USER);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(OTHER_USER);
     const foreignGet = await getTaskById(new Request(`http://localhost:3000/api/tasks/${taskId}`), {
       params: Promise.resolve({ id: taskId }),
     });
     expect(foreignGet.status).toBe(404);
 
     // Owner deletes -> 204
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(TEST_USER);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(TEST_USER);
     const delRes = await deleteTask(
       new Request(`http://localhost:3000/api/tasks/${taskId}`, { method: 'DELETE' }),
       {
@@ -185,7 +185,7 @@ describe('Tasks REST API integration tests (FR-TASK-001 to FR-TASK-010, NFR-PERF
     expect(trashBody.tasks[0]?.daysRemaining).toBe(30);
 
     // Foreign user cannot list, restore, or hard-delete owner's trashed task -> 404
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(OTHER_USER);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(OTHER_USER);
     const foreignTrashRes = await getTrash(new Request('http://localhost:3000/api/trash'));
     expect(((await foreignTrashRes.json()) as { tasks: TrashedTaskDto[] }).tasks).toHaveLength(0);
 
@@ -202,7 +202,7 @@ describe('Tasks REST API integration tests (FR-TASK-001 to FR-TASK-010, NFR-PERF
     expect(foreignHardDel.status).toBe(404);
 
     // Owner restores -> 200 and idempotent on second POST
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(TEST_USER);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(TEST_USER);
     const restoreRes1 = await restoreTask(
       new Request(`http://localhost:3000/api/tasks/${task.id}/restore`, { method: 'POST' }),
       { params: Promise.resolve({ id: task.id }) },

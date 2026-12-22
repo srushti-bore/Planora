@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { ValidationError } from '@/lib/errors';
 import { handleRoute } from '@/lib/http';
 import { conversationService } from '@/services/conversation.service';
@@ -18,13 +18,13 @@ async function parseOptionalJsonObject(request: Request): Promise<unknown> {
 }
 
 export const GET = handleRoute(async () => {
-  const conversations = await conversationService.list(getCurrentUserId());
+  const conversations = await conversationService.list(await requireCurrentUserId());
   return NextResponse.json({ conversations }, { status: 200 });
 });
 
 export const POST = handleRoute(async (request) => {
   const body = await parseOptionalJsonObject(request);
   const input = createConversationSchema.parse(body);
-  const conversation = await conversationService.create(getCurrentUserId(), input);
+  const conversation = await conversationService.create(await requireCurrentUserId(), input);
   return NextResponse.json({ conversation }, { status: 201 });
 });

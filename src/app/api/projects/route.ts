@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { handleRoute, parseJsonBody } from '@/lib/http';
 import { projectService } from '@/services/project.service';
 import { createProjectSchema, listProjectsQuerySchema } from '@/validation/project.schema';
 
 export const GET = handleRoute(async (request) => {
-  const userId = getCurrentUserId();
+  const userId = await requireCurrentUserId();
   const url = new URL(request.url);
   const rawParams = Object.fromEntries(url.searchParams.entries());
   const query = listProjectsQuerySchema.parse(rawParams);
@@ -14,7 +14,7 @@ export const GET = handleRoute(async (request) => {
 });
 
 export const POST = handleRoute(async (request) => {
-  const userId = getCurrentUserId();
+  const userId = await requireCurrentUserId();
   const body = await parseJsonBody(request);
   const input = createProjectSchema.parse(body);
   const project = await projectService.create(userId, input);

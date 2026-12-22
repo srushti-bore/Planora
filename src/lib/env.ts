@@ -40,6 +40,7 @@ export const envSchema = z.object({
   MAX_AGENT_STEPS: z.coerce.number().int().positive().default(8),
   MAX_HISTORY_MESSAGES: z.coerce.number().int().positive().default(30),
   MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(1024),
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 

@@ -46,7 +46,7 @@ async function mustCreateTask(
 describe('Bulk Task Operations REST API integration tests (FR-EXT-004, D-048, PO-1B-EDGE-07, PO-1B-06-01/02)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const db = getDb();
     await db.delete(tasks).where(inArray(tasks.userId, [USER_A, USER_B]));
     await db.delete(projects).where(inArray(projects.userId, [USER_A, USER_B]));
@@ -131,10 +131,10 @@ describe('Bulk Task Operations REST API integration tests (FR-EXT-004, D-048, PO
       { params: Promise.resolve({ id: trashedA.id }) },
     );
 
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     const foreignB = await mustCreateTask('User B task');
 
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const nonexistentId = '99999999-9999-4999-8999-999999999999';
 
     // Mixed owned + foreign -> 404, zero rows completed or trashed
@@ -172,7 +172,7 @@ describe('Bulk Task Operations REST API integration tests (FR-EXT-004, D-048, PO
     expect(activeBody.tasks.every((t) => !t.completed)).toBe(true);
 
     // Verify User B's task was never touched
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     const bActiveRes = await getTasks(new Request('http://localhost:3000/api/tasks'));
     const bActiveBody = (await bActiveRes.json()) as { tasks: TaskDto[] };
     expect(bActiveBody.tasks.map((t) => t.id)).toEqual([foreignB.id]);

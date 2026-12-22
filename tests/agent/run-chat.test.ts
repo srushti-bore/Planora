@@ -5,6 +5,7 @@ import { createModelRegistry } from '@/agent/model';
 import { buildAgentSystemPrompt, buildPhase2SystemPrompt } from '@/agent/prompts';
 import { runChat } from '@/agent/run-chat';
 import { POST as chatPostRoute } from '@/app/api/chat/route';
+import * as currentUser from '@/lib/current-user';
 import { parseEnv, resetEnvCache, type AppEnv } from '@/lib/env';
 import { BudgetExceededError, ModelUnavailableError } from '@/lib/errors';
 import { taskService } from '@/services/task.service';
@@ -297,6 +298,7 @@ describe('WP-2G Chat Backend Integration (mocked unit/agent suite)', () => {
   });
 
   it('blocks request via 429 BUDGET_EXCEEDED BEFORE invoking provider and returns sanitized 503 when provider fails', async () => {
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue('local-user');
     vi.spyOn(usageService, 'reserveBudgetForChat').mockRejectedValueOnce(
       new BudgetExceededError(undefined, { budgetInr: 25, spentInr: 25, remainingInr: 0 }),
     );

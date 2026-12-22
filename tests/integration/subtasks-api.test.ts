@@ -60,7 +60,7 @@ async function mustCreateSubtask(
 describe('Subtasks REST API integration tests (FR-EXT-002, D-046, PO-1B-EDGE-05)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const db = getDb();
     await db.delete(tasks).where(inArray(tasks.userId, [USER_A, USER_B]));
     await db.delete(projects).where(inArray(projects.userId, [USER_A, USER_B]));
@@ -108,7 +108,7 @@ describe('Subtasks REST API integration tests (FR-EXT-002, D-046, PO-1B-EDGE-05)
     expect(renameBody.subtask.title).toBe('API & validation');
 
     // Cross-user access must return 404 across all subtask endpoints
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     expect(
       (
         await getSubtasks(new Request(`http://localhost:3000/api/tasks/${parent.id}/subtasks`), {
@@ -152,7 +152,7 @@ describe('Subtasks REST API integration tests (FR-EXT-002, D-046, PO-1B-EDGE-05)
     ).toBe(404);
 
     // Owner deletes middle subtask and verifies remaining deterministic order
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const delRes = await deleteSubtask(
       new Request(`http://localhost:3000/api/tasks/${parent.id}/subtasks/${s2.id}`, {
         method: 'DELETE',

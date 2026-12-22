@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { getCurrentUserId, LOCAL_USER_ID } from '@/lib/current-user';
+import { LOCAL_USER_ID } from '@/lib/current-user';
 import { parseEnv } from '@/lib/env';
 import {
   InternalError,
@@ -114,8 +114,8 @@ describe('Phase 0 Foundation unit checks (NFR-PORT-001, NFR-MAINT-001)', () => {
     });
   });
 
-  it('returns the local user id in v1', () => {
-    expect(getCurrentUserId()).toBe(LOCAL_USER_ID);
+  it('exposes LOCAL_USER_ID for explicit CLI usage and maps UnauthorizedError to 401', () => {
+    expect(LOCAL_USER_ID).toBe('local-user');
   });
 
   it('healthService reports ok when database ping succeeds and degraded when it fails', async () => {

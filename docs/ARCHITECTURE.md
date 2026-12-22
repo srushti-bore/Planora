@@ -453,9 +453,9 @@ Validated at startup in `lib/env.ts` (Zod). Names are listed in `.env.example`. 
 | 6   | Own `pending_actions` for confirmations              | Enforced in code, independent of SDK version                                              |
 | 7   | Messages stored as JSONB parts                       | Tolerates SDK format changes                                                              |
 
-## 13. Evolution path
+## 13. Evolution path & Phase 8 Auth/Deployment Spec (`WP-8A`)
 
-1. **Auth:** implement `getCurrentUserId()` with real sessions (for example Supabase Auth); no service changes.
-2. **Deploy:** Vercel (app) + Supabase (PostgreSQL). Check the function time limits for long agent runs. Use pooled connection strings for runtime and a direct connection for migrations.
-3. **Hardening:** rate limiting, audit log, cost dashboards.
+1. **Auth (`WP-8A` / `WP-8B`):** Replace `'local-user'` in `getCurrentUserId()` with server-side session validation (`users` + `sessions`, opaque SHA-256-hashed cookie tokens, `401 UNAUTHORIZED` on protected routes). Authoritative specification: [AUTH_ARCHITECTURE.md](AUTH_ARCHITECTURE.md).
+2. **Deploy (`WP-8D`):** Hosted free-tier Node/serverless compute + managed pooled PostgreSQL (`pg.Pool` bounded for serverless concurrency; direct connection for migrations).
+3. **Hardening (`WP-8C`):** Rate limiting on `/api/chat` and auth routes, HTTP security headers in `next.config.ts`, `/chat-test` production gating, and `tool_call_logs` audit retention.
 4. **Extras:** MCP server exposing the task tools, scheduled daily digest, semantic search with pgvector.

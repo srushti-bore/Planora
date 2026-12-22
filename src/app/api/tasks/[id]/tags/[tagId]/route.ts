@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { handleRoute } from '@/lib/http';
 import { taskService } from '@/services/task.service';
 import { tagIdSchema } from '@/validation/tag.schema';
@@ -13,6 +13,6 @@ export const DELETE = handleRoute(async (_request, _ctx, routeParams: RouteParam
   const { id: rawId, tagId: rawTagId } = await routeParams.params;
   const id = taskIdSchema.parse(rawId);
   const tagId = tagIdSchema.parse(rawTagId);
-  const task = await taskService.removeTag(getCurrentUserId(), id, tagId);
+  const task = await taskService.removeTag(await requireCurrentUserId(), id, tagId);
   return NextResponse.json({ task }, { status: 200 });
 });

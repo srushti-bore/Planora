@@ -33,7 +33,7 @@ const USER_B = 'org-test-user-b';
 describe('Projects & Tags API integration tests (FR-EXT-001, D-045)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const db = getDb();
     await db.delete(tasks).where(inArray(tasks.userId, [USER_A, USER_B]));
     await db.delete(projects).where(inArray(projects.userId, [USER_A, USER_B]));
@@ -71,7 +71,7 @@ describe('Projects & Tags API integration tests (FR-EXT-001, D-045)', () => {
     expect(dupProjRes.status).toBe(409);
 
     // Other user can create project with same name and cannot access USER_A's project -> 404
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     const pBRes = await createProject(
       new Request('http://localhost:3000/api/projects', {
         method: 'POST',
@@ -101,7 +101,7 @@ describe('Projects & Tags API integration tests (FR-EXT-001, D-045)', () => {
     expect(foreignDel.status).toBe(404);
 
     // Owner updates, archives, creates second project, and reassigns on delete
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const p2Res = await createProject(
       new Request('http://localhost:3000/api/projects', {
         method: 'POST',
@@ -183,7 +183,7 @@ describe('Projects & Tags API integration tests (FR-EXT-001, D-045)', () => {
     );
     expect(dupTagRes.status).toBe(409);
 
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     expect(
       (
         await getTagById(new Request(`http://localhost:3000/api/tags/${tag.id}`), {
@@ -216,7 +216,7 @@ describe('Projects & Tags API integration tests (FR-EXT-001, D-045)', () => {
   });
 
   it('prevents cross-user project/tag task links atomically, enforces 20-tag limit, and filters cleanly', async () => {
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     const projB = (
       (await (
         await createProject(
@@ -240,7 +240,7 @@ describe('Projects & Tags API integration tests (FR-EXT-001, D-045)', () => {
       ).json()) as { tag: TagDto }
     ).tag;
 
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const projA = (
       (await (
         await createProject(

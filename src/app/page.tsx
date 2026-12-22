@@ -1,6 +1,9 @@
+import { AuthScreen } from '@/components/auth/AuthScreen';
 import { PlanoraWorkspace } from '@/components/tasks/PlanoraWorkspace';
+import { requireCurrentUser } from '@/lib/current-user';
 import { getTimePeriod, isValidTimePeriod, nowUtc } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
+import type { AuthUserDto } from '@/validation/auth.schema';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,11 +21,29 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ? params.previewPeriod
       : undefined;
 
+  let currentUser: AuthUserDto | null = null;
+  try {
+    currentUser = await requireCurrentUser();
+  } catch {
+    currentUser = null;
+  }
+
+  if (!currentUser) {
+    return (
+      <AuthScreen
+        initialPeriod={initialPeriod}
+        timeZone={APP_TIMEZONE}
+        previewPeriod={previewPeriod}
+      />
+    );
+  }
+
   return (
     <PlanoraWorkspace
       initialPeriod={initialPeriod}
       timeZone={APP_TIMEZONE}
       previewPeriod={previewPeriod}
+      currentUser={currentUser}
     />
   );
 }

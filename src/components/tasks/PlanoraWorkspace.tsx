@@ -17,6 +17,7 @@ import {
   type CalendarViewMode,
   type TimePeriod,
 } from '@/lib/dates';
+import type { AuthUserDto } from '@/validation/auth.schema';
 import type { ProjectDto } from '@/validation/project.schema';
 import type { RecurrenceScope } from '@/validation/recurrence.schema';
 import type { TagDto } from '@/validation/tag.schema';
@@ -89,6 +90,7 @@ interface PlanoraWorkspaceProps {
   initialPeriod: TimePeriod;
   timeZone: string;
   previewPeriod?: TimePeriod;
+  currentUser?: AuthUserDto;
 }
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -225,6 +227,7 @@ export function PlanoraWorkspace({
   initialPeriod,
   timeZone,
   previewPeriod,
+  currentUser,
 }: PlanoraWorkspaceProps) {
   const [livePeriod, setLivePeriod] = useState<TimePeriod>(initialPeriod);
   const activePeriod = previewPeriod ?? livePeriod;
@@ -1138,6 +1141,20 @@ export function PlanoraWorkspace({
                   </svg>
                   <span>Search tasks</span>
                 </button>
+                {currentUser ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+                      window.location.reload();
+                    }}
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-black/40"
+                    title={`Signed in as ${currentUser.email}`}
+                  >
+                    <span className="hidden sm:inline">{currentUser.name} ·</span>
+                    <span>Sign out</span>
+                  </button>
+                ) : null}
               </div>
 
               <div className="max-w-[66%] pt-2 sm:max-w-[58%] md:pt-4">

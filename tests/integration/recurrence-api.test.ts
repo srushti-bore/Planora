@@ -60,7 +60,7 @@ async function mustCreateTask(
 describe('WP-1B-07 Recurrence Engine REST API integration tests (FR-EXT-006, DEC-01..DEC-06)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const db = getDb();
     await db.delete(tasks).where(inArray(tasks.userId, [USER_A, USER_B]));
     await db.delete(recurrenceRules).where(inArray(recurrenceRules.userId, [USER_A, USER_B]));
@@ -471,7 +471,7 @@ describe('WP-1B-07 Recurrence Engine REST API integration tests (FR-EXT-006, DEC
     const againBody = (await trashSeriesAgain.json()) as BulkTrashTasksResponseDto;
 
     // Cross-user IDOR isolation checks
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     expect(
       (await listRecurrences(new Request('http://localhost:3000/api/recurrences'))).status,
     ).toBe(200);
@@ -497,7 +497,7 @@ describe('WP-1B-07 Recurrence Engine REST API integration tests (FR-EXT-006, DEC
     );
     expect(bDelRule.status).toBe(404);
 
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const manualBulkRestore = await bulkRestoreTasks(
       new Request('http://localhost:3000/api/tasks/bulk-restore', {
         method: 'POST',

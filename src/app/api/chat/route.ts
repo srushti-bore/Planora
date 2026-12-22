@@ -1,5 +1,5 @@
 import { runChat } from '@/agent/run-chat';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { handleRoute, parseJsonBody } from '@/lib/http';
 import { chatRequestSchema } from '@/validation/chat.schema';
 
@@ -9,7 +9,7 @@ export const POST = handleRoute(async (request, { requestId }) => {
 
   return runChat({
     input,
-    userId: getCurrentUserId(),
+    userId: await requireCurrentUserId(),
     requestId,
     abortSignal: request.signal,
   });

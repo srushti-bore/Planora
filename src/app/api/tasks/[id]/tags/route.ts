@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { handleRoute, parseJsonBody } from '@/lib/http';
 import { taskService } from '@/services/task.service';
 import { assignTaskTagsSchema } from '@/validation/tag.schema';
@@ -14,6 +14,6 @@ export const POST = handleRoute(async (request, _ctx, routeParams: RouteParams) 
   const id = taskIdSchema.parse(rawId);
   const body = await parseJsonBody(request);
   const input = assignTaskTagsSchema.parse(body);
-  const task = await taskService.addTags(getCurrentUserId(), id, input.tagIds);
+  const task = await taskService.addTags(await requireCurrentUserId(), id, input.tagIds);
   return NextResponse.json({ task }, { status: 200 });
 });

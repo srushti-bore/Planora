@@ -4,7 +4,7 @@ import { MockLanguageModelV4, MockProviderV4 } from 'ai/test';
 import { createModelRegistry, type ModelRegistry } from '@/agent/model';
 import { runAgent } from '@/agent/run-agent';
 import { closeDb } from '@/db/client';
-import { getCurrentUserId } from '@/lib/current-user';
+import { LOCAL_USER_ID } from '@/lib/current-user';
 import { getEnv, parseEnv, resetEnvCache } from '@/lib/env';
 import { ModelUnavailableError } from '@/lib/errors';
 
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
   resetEnvCache();
 
   const options = parseCliArgs(process.argv.slice(2));
-  const userId = getCurrentUserId();
+  const userId = LOCAL_USER_ID;
 
   console.log(`\n=== Planora Agent CLI (Phase 3) ===`);
   console.log(

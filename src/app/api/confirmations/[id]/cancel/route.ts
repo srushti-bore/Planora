@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { handleRoute } from '@/lib/http';
 import { confirmationService } from '@/services/confirmation.service';
 import { confirmationIdSchema } from '@/validation/confirmation.schema';
@@ -11,6 +11,6 @@ interface RouteParams {
 export const POST = handleRoute(async (_request, _ctx, routeParams: RouteParams) => {
   const { id: rawId } = await routeParams.params;
   const id = confirmationIdSchema.parse(rawId);
-  const result = await confirmationService.cancel(getCurrentUserId(), id);
+  const result = await confirmationService.cancel(await requireCurrentUserId(), id);
   return NextResponse.json(result, { status: 200 });
 });

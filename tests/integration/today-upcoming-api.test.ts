@@ -50,7 +50,7 @@ async function mustCreateTask(
 describe('Today & Upcoming REST API integration tests (FR-EXT-003, D-047, PO-1B-EDGE-06/07, PO-1B-05-01/02)', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const db = getDb();
     await db.delete(tasks).where(inArray(tasks.userId, [USER_A, USER_B]));
     await db.delete(projects).where(inArray(projects.userId, [USER_A, USER_B]));
@@ -116,11 +116,11 @@ describe('Today & Upcoming REST API integration tests (FR-EXT-003, D-047, PO-1B-
     await mustCreateTask('Tomorrow task', { dueDate: tomorrowStart });
 
     // User B tasks must NOT leak into User A
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_B);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_B);
     await mustCreateTask('User B today task', { dueDate: todayStart });
     await mustCreateTask('User B undated task');
 
-    vi.spyOn(currentUser, 'getCurrentUserId').mockReturnValue(USER_A);
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue(USER_A);
     const res = await getToday(new Request('http://localhost:3000/api/tasks/today'));
     expect(res.status).toBe(200);
     const body = (await res.json()) as TodayTasksResponseDto;

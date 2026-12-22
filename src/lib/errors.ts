@@ -2,6 +2,7 @@ import { ZodError } from 'zod';
 
 export type ErrorCode =
   | 'VALIDATION_ERROR'
+  | 'UNAUTHORIZED'
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'RATE_LIMITED'
@@ -34,6 +35,12 @@ export class AppError extends Error {
 export class ValidationError extends AppError {
   constructor(message = 'Validation failed', details?: unknown) {
     super('VALIDATION_ERROR', 400, message, details);
+  }
+}
+
+export class UnauthorizedError extends AppError {
+  constructor(message = 'Authentication required') {
+    super('UNAUTHORIZED', 401, message);
   }
 }
 

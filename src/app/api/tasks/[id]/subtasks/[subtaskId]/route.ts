@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/current-user';
+import { requireCurrentUserId } from '@/lib/current-user';
 import { handleRoute, parseJsonBody } from '@/lib/http';
 import { subtaskService } from '@/services/subtask.service';
 import { subtaskIdSchema, updateSubtaskSchema } from '@/validation/subtask.schema';
@@ -15,7 +15,7 @@ export const PATCH = handleRoute(async (request, _ctx, routeParams: RouteParams)
   const subtaskId = subtaskIdSchema.parse(rawSubtaskId);
   const body = await parseJsonBody(request);
   const input = updateSubtaskSchema.parse(body);
-  const result = await subtaskService.update(getCurrentUserId(), taskId, subtaskId, input);
+  const result = await subtaskService.update(await requireCurrentUserId(), taskId, subtaskId, input);
   return NextResponse.json(result, { status: 200 });
 });
 
@@ -23,6 +23,6 @@ export const DELETE = handleRoute(async (_request, _ctx, routeParams: RouteParam
   const { id: rawId, subtaskId: rawSubtaskId } = await routeParams.params;
   const taskId = taskIdSchema.parse(rawId);
   const subtaskId = subtaskIdSchema.parse(rawSubtaskId);
-  const task = await subtaskService.delete(getCurrentUserId(), taskId, subtaskId);
+  const task = await subtaskService.delete(await requireCurrentUserId(), taskId, subtaskId);
   return NextResponse.json({ task }, { status: 200 });
 });
