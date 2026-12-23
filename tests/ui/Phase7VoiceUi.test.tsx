@@ -404,6 +404,9 @@ describe('WP-7D ChatPanel & SettingsView Voice Integration Tests', () => {
     expect(
       (screen.getByLabelText(/Auto-speak assistant replies/i) as HTMLInputElement).checked,
     ).toBe(false);
+    // FIND-7-04: Theme Mode grid avoids 1024px 3-col crowding
+    const themeGrid = screen.getByText('Theme Mode').parentElement?.querySelector('div.grid');
+    expect(themeGrid?.className).toContain('xl:grid-cols-3');
   });
 
   it('FIND-7-02: prevents duplicate createConversation/sendMessage races during rapid continuous autoSend and releases guard after failure/retry', async () => {
@@ -524,6 +527,8 @@ describe('WP-7D ChatPanel & SettingsView Voice Integration Tests', () => {
       { text: 'First spoken prompt' },
       { body: { conversationId: '33333333-3333-4333-8333-333333333333' } },
     );
+    // FIND-7-07: Second chunk appended while createConversation() was pending is preserved in composer
+    expect(composer.value).toBe('Second chunk during pending create');
 
     // 3. Subsequent manual message after completion still submits normally (guard released)
     fireEvent.change(composer, { target: { value: 'Follow-up after completion' } });

@@ -146,7 +146,7 @@ export function ChatTestWorkspace({ initialPeriod, timeZone }: ChatTestWorkspace
                   Planora AI Chat Test
                 </h1>
                 <p className="mt-1 text-sm text-[var(--muted-color)]">
-                  Streaming Gemini chat without task tools. Classic Tasks remains untouched at{' '}
+                  Development streaming chat diagnostic surface. Main workspace is at{' '}
                   <code className="rounded bg-[var(--card-alt-bg)] px-1.5 py-0.5 text-xs">/</code>.
                 </p>
               </div>
@@ -250,9 +250,7 @@ export function ChatTestWorkspace({ initialPeriod, timeZone }: ChatTestWorkspace
             {messages.length === 0 ? (
               <div className="my-auto text-center text-sm text-[var(--muted-color)]">
                 <p className="font-medium text-[var(--text-color)]">No messages yet.</p>
-                <p className="mt-1">
-                  Try asking in English, Hinglish, or Hindi. Task tools are not active in Phase 2.
-                </p>
+                <p className="mt-1">Try asking in English, Hinglish, or Hindi.</p>
               </div>
             ) : (
               messages.map((msg) => {

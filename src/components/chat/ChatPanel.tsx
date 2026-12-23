@@ -375,8 +375,15 @@ export function ChatPanel({
         }
       }
 
-      draftRef.current = '';
-      setDraft('');
+      // Preserve any voice transcript appended while createConversation() was in flight (FIND-7-07)
+      const currentDraft = draftRef.current;
+      const remainingDraft = currentDraft.startsWith(promptText)
+        ? currentDraft.slice(promptText.length).trimStart()
+        : currentDraft === trimmed
+          ? ''
+          : currentDraft.replace(trimmed, '').trimStart();
+      draftRef.current = remainingDraft;
+      setDraft(remainingDraft);
       if (targetConversationId) {
         await sendMessage({ text: trimmed }, { body: { conversationId: targetConversationId } });
       } else {

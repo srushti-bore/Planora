@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { mapErrorToHttp, ValidationError } from './errors';
 import { logger } from './logger';
+import { validateSameOriginMutation } from './origin-guard';
 
 export async function parseJsonBody(request: Request): Promise<unknown> {
   try {
@@ -27,6 +28,7 @@ export function handleRoute<TArgs extends unknown[]>(handler: RouteHandler<TArgs
     const url = new URL(request.url);
 
     try {
+      validateSameOriginMutation(request);
       const response = await handler(request, { requestId }, ...rest);
       const headers = new Headers(response.headers);
       headers.set('x-request-id', requestId);

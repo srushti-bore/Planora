@@ -84,7 +84,7 @@ export function SettingsView({ timeZone, activePeriod }: SettingsViewProps) {
         <legend className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-color)]">
           Theme Mode
         </legend>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
           {THEME_OPTIONS.map((option) => {
             const selected = preference === option.value;
             return (
@@ -99,7 +99,7 @@ export function SettingsView({ timeZone, activePeriod }: SettingsViewProps) {
                     : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--card-alt-bg)]/50'
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[var(--text-color)]">
                     {option.title}
                   </span>
@@ -182,7 +182,7 @@ export function SettingsView({ timeZone, activePeriod }: SettingsViewProps) {
                       : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--card-alt-bg)]/50'
                   }`}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-[var(--text-color)]">
                       {option.label}
                     </span>
@@ -218,7 +218,7 @@ export function SettingsView({ timeZone, activePeriod }: SettingsViewProps) {
                       : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--card-alt-bg)]/50'
                   }`}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-[var(--text-color)]">
                       {mode.title}
                     </span>

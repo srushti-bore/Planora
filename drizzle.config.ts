@@ -7,7 +7,7 @@ config();
 const url =
   process.env.DRIZZLE_TARGET === 'test'
     ? (process.env.DATABASE_URL_TEST ?? '')
-    : (process.env.DATABASE_URL ?? '');
+    : process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL || '';
 
 export default defineConfig({
   schema: './src/db/schema.ts',

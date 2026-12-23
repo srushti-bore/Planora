@@ -23,6 +23,15 @@ export const envSchema = z.object({
     .min(1)
     .refine(isPostgresUrl, 'DATABASE_URL_TEST must be a PostgreSQL connection URL')
     .optional(),
+  DIRECT_DATABASE_URL: z
+    .string()
+    .min(1)
+    .refine(isPostgresUrl, 'DIRECT_DATABASE_URL must be a PostgreSQL connection URL')
+    .optional(),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(20).default(5),
+  DB_POOL_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
+  DB_POOL_CONNECTION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(5_000),
+  DB_SSL_MODE: z.enum(['disable', 'require', 'verify-full']).optional(),
   AI_PROVIDER: z.enum(['google']).default('google'),
   AI_MODEL: z.string().trim().default(''),
   AI_MODEL_FAST: z.string().trim().default(''),
@@ -50,6 +59,12 @@ export function parseEnv(raw: Record<string, string | undefined>): AppEnv {
   const normalized: Record<string, string | undefined> = { ...raw };
   if (normalized.DATABASE_URL_TEST === '') {
     normalized.DATABASE_URL_TEST = undefined;
+  }
+  if (normalized.DIRECT_DATABASE_URL === '') {
+    normalized.DIRECT_DATABASE_URL = undefined;
+  }
+  if (normalized.DB_SSL_MODE === '') {
+    normalized.DB_SSL_MODE = undefined;
   }
   const result = envSchema.safeParse(normalized);
   if (!result.success) {

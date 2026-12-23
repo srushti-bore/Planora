@@ -16,6 +16,7 @@ import {
 import { runChat } from '@/agent/run-chat';
 import { POST as chatPostRoute } from '@/app/api/chat/route';
 import { parseChatClientError } from '@/components/chat/usage-client';
+import * as currentUser from '@/lib/current-user';
 import { parseEnv, resetEnvCache, type AppEnv } from '@/lib/env';
 import { ModelUnavailableError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
@@ -386,6 +387,7 @@ describe('WP-2I Reliability & Security Testing (offline fault injection)', () =>
   });
 
   it('rejects malformed POST /api/chat payloads with 400 and preserves untrusted prompt framing', async () => {
+    vi.spyOn(currentUser, 'requireCurrentUserId').mockResolvedValue('local-user');
     const invalidJsonRes = await chatPostRoute(
       new Request('http://localhost:3000/api/chat', {
         method: 'POST',
