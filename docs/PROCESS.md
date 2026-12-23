@@ -10,6 +10,8 @@ This document records the authoritative development, verification, and release w
    - [AGENTS.md](../AGENTS.md)
    - [SRS.md](SRS.md)
    - [ARCHITECTURE.md](ARCHITECTURE.md)
+   - [AUTH_ARCHITECTURE.md](AUTH_ARCHITECTURE.md) (Phase 8 session auth & isolation contract)
+   - [DEPLOYMENT.md](DEPLOYMENT.md) (production pooling, migrations & ops runbook)
    - [PHASES.md](PHASES.md)
    - [SECURITY.md](SECURITY.md)
    - [REPO_MEMORY.md](REPO_MEMORY.md) (for current state, conventions, and past decisions)
@@ -29,9 +31,12 @@ This document records the authoritative development, verification, and release w
 
 - **Zero `.env` Inspection:** Never inspect, read, print, commit, or expose `.env` or `.env.local` in source code, logs, terminal output, or documentation.
 - **Environment-Driven Config:** Validate startup variables in [src/lib/env.ts](../src/lib/env.ts) via Zod and keep only variable names/defaults in [.env.example](../.env.example).
-- **Database Isolation:**
+- **Database Isolation & Migration Credentials:**
   - `planora_dev` is used for local development (`npm.cmd run db:migrate`).
   - `planora_test` is used exclusively for integration tests (`DRIZZLE_TARGET=test` for migrations; [tests/integration/setup.ts](../tests/integration/setup.ts) swaps `DATABASE_URL` to `DATABASE_URL_TEST` and calls `resetEnvCache()`).
+  - In production, keep runtime pooled `DATABASE_URL` (`DB_POOL_MAX <= 5`) separate from `DIRECT_DATABASE_URL` used by `drizzle-kit migrate` ([drizzle.config.ts](../drizzle.config.ts)).
+- **Node 24 Strip-Types CLI Compatibility (`scripts/agent-cli.ts`):**
+  - Modules imported by Node 24 CLI scripts (`--experimental-strip-types`) must not use TypeScript parameter properties (`constructor(private readonly ...)`) or top-level `next/headers` imports, and repositories/services should resolve `getDb()` lazily rather than at module import time.
 
 ---
 
